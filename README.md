@@ -19,9 +19,9 @@
 1. 手机打开 **Every Proxy → HTTP Proxy**，确认监听地址为 `0.0.0.0`、端口为 `8080`。
 2. 手机用 USB 线连接电脑，开启 **USB 调试**，并在手机上允许本机调试授权。
 3. 需要访问 Gmail / Google 时，手机上的 VPN 必须处于开启状态；Every Proxy 自己发起的出站连接会走手机 VPN。
-4. ADB 查找顺序：
-   - 优先使用程序内置的 ADB（首次运行自动解压到 `%LOCALAPPDATA%\PhoneProxySwitch\adb\37.0.3\`，包含 `adb.exe`、`AdbWinApi.dll`、`AdbWinUsbApi.dll`）；
-   - 内置 ADB 解压失败时，才回退查找程序同目录、`platform-tools\` 或 PATH 中的 `adb.exe`。
+4. ADB 来源：
+   - **仅使用程序内置的 ADB**：首次运行自动解压到 `%LOCALAPPDATA%\PhoneProxySwitch\adb\37.0.3\`，包含 `adb.exe`、`AdbWinApi.dll`、`AdbWinUsbApi.dll`；
+   - 内置 ADB 解压失败时不会查找或运行程序目录、`platform-tools\`、PATH 中的 `adb.exe`；界面和日志会提示错误原因，并禁用开启代理。
 
 ## 操作说明
 
@@ -47,27 +47,26 @@
    - 双击托盘图标或再次运行 `PhoneProxySwitch.exe` 可重新显示主窗口（单实例）；
    - 必须右键托盘图标选择 **「退出并恢复代理」** 才会真正退出，并在退出前恢复原系统代理。
 
-## 设置窗口（v1.1 新增，v1.2 扩展）
+## 设置窗口（v1.1 新增，v1.2/v1.3 持续扩展）
 
 主界面点击 **「设置」** 打开设置窗口（打开期间主界面暂不可操作，关闭或保存后恢复）。设置保存在 `%LOCALAPPDATA%\PhoneProxySwitch\settings.ini`，只保存在本机、不会上传。
 
 - **本地账户**：设置本机登录用户名（默认 `admin`）和密码。密码使用随机 16 字节盐 + SHA-256 哈希保存，不保存明文；留空保存表示保持原密码不变；可点击“清除密码”（保存后生效）。**设置密码后，下次启动程序会先显示登录窗口，验证通过才进入主界面；当前已打开的程序不会立刻锁定。** 忘记密码时删除 `settings.ini` 即可恢复默认（用户名 `admin`、无密码）。
 - **语言与外观**：中文 / English、浅色 / 深色主题，点击 **「保存并应用」** 后立即生效（主界面、按钮、状态、日志文案、托盘提示随之切换；历史日志保留原文）。
-- **存储、日志与更新**（v1.2 新增）：
+- **存储、日志与更新**（v1.2 新增，v1.3 固定更新源）：
   - **日志文件上限（含当前日志）**：1–50，默认 3。单个日志达到约 2 MB 时轮转；轮转后若日志文件总数超过上限，自动删除最旧的归档日志。保存设置时如果现有归档数量已超上限，会立即删除多余的最旧归档。
   - **备份保留上限**：1–100，默认 5。每次创建新备份后按目录名中的时间戳保留最新 N 份 `backup-*` 目录，超过上限时从最旧的一份开始删除；保存设置时若现有备份已超上限也会立即清理。不会动 `backups` 目录下非 `backup-*` 的文件/文件夹。
   - 两个上限都会校验为正整数；输入 0、负数、非数字或越界值时会阻止保存、聚焦对应输入框并在底部红字提示。
-- **检查更新**（v1.2 新增，手动触发）：
+- **检查更新**（v1.2 新增，v1.3 固定更新源，手动触发）：
   - 主界面运行状态卡片和设置窗口均有 **「检查更新」** 按钮；仅在点击时后台线程联网，不启动自动检查、不后台轮询。检查期间按钮禁用，界面不卡顿。
-  - 在设置里填写 **更新清单地址**（可留空；支持 `http://`、`https://` 或本地文件路径），保存后生效；设置窗口内点击检查会直接使用输入框中尚未保存的地址。
-  - 更新清单支持 JSON 或 `key=value` 文本。最小示例：
+  - 更新源固定为项目 GitHub 仓库根目录的 `update.json`：`https://raw.githubusercontent.com/mocssd/PhoneProxySwitch/main/update.json`。应用内不提供可编辑的更新地址，设置里只显示固定来源说明；旧版 `settings.ini` 中的自定义地址会被忽略，并在下次保存时移除。
+  - 固定清单为 JSON，由维护者在发布新版本时同步更新：
     ```json
-    {"version":"1.3.0","url":"https://example.com/PhoneProxySwitch-1.3.0.exe","notes":"更新说明","sha256":"可选的校验值"}
+    {"version":"1.3.0","url":"https://github.com/mocssd/PhoneProxySwitch/releases/download/V1.3.0/PhoneProxySwitch.exe","notes":"更新说明","sha256":"签名后 exe 的 SHA-256"}
     ```
-    或直接兼容 GitHub Releases API：会读取 `tag_name`、`html_url`/`download_url`、`body`、`sha256`。版本号按数字段比较（如 `1.10.0` > `1.9.9`，允许 `v` 前缀）。
+    版本号按数字段比较（如 `1.10.0` > `1.9.9`，允许 `v` 前缀）；清单中的下载地址只允许指向 `https://github.com/mocssd/PhoneProxySwitch/` 下的 HTTPS 地址，防止跳转到站外。
   - 检查到新版本时弹窗显示当前版本、最新版本、更新说明、下载地址与 SHA-256，并询问是否打开下载页面；已是最新版本或失败时给出提示并写入运行日志。HTTP(S) 请求优先走当前系统代理，失败时自动回退直连；清单大小限制 512 KB。
-  - 未配置更新清单地址时点击按钮会提示先到“设置 → 存储、日志与更新”填写，不会联网。
-- **协议与法律声明**：可查看《用户许可协议》《隐私政策》《免责声明》《第三方开源许可》；均为中英双语，随当前语言显示；v1.2 已同步更新隐私政策中日志/备份保留与手动检查更新的说明。
+- **协议与法律声明**：可查看《用户许可协议》《隐私政策》《免责声明》《第三方开源许可》；均为中英双语，随当前语言显示；v1.3 已同步更新隐私政策中固定 GitHub 更新源与不保存自定义更新地址的说明。
 - 设置窗口为居中弹出的临时对话框（760×870，固定尺寸），关闭 × 或 **「关闭」** 返回主界面；未保存的修改不会生效。
 
 ## 窗口与界面说明
@@ -130,13 +129,14 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\restore.ps1
 
 ## 文件与构建
 
-- 源码：`PhoneProxySwitch/src/main.rs`（Win32 界面/托盘/进度/设置/登录/法律查看窗口、主题与重绘）、`PhoneProxySwitch/src/backend.rs`（备份、ADB、TLS 检测、控制器、日志/备份保留上限清理）、`PhoneProxySwitch/src/settings.rs`（设置 INI 持久化、密码哈希、国际化、存储与更新源配置）、`PhoneProxySwitch/src/legal.rs`（中英双语法律文本）、`PhoneProxySwitch/src/update.rs`（手动检查更新：WinHTTP 请求、清单解析、版本比较）
-- 内置 ADB 素材：`PhoneProxySwitch/vendor/adb/adb.exe`、`AdbWinApi.dll`、`AdbWinUsbApi.dll`（编译时通过 `include_bytes!` 嵌入 exe）
+- 源码：`PhoneProxySwitch/src/main.rs`（Win32 界面/托盘/进度/设置/登录/法律查看窗口、主题与重绘）、`PhoneProxySwitch/src/backend.rs`（备份、内置 ADB、TLS 检测、控制器、日志/备份保留上限清理）、`PhoneProxySwitch/src/settings.rs`（设置 INI 持久化、密码哈希、国际化、存储限额）、`PhoneProxySwitch/src/legal.rs`（中英双语法律文本）、`PhoneProxySwitch/src/update.rs`（手动检查更新：固定仓库清单、WinHTTP 请求、清单解析、版本比较与下载地址校验）
+- 内置 ADB 素材：`PhoneProxySwitch/vendor/adb/adb.exe`、`AdbWinApi.dll`、`AdbWinUsbApi.dll`（编译时通过 `include_bytes!` 嵌入 exe，运行时只使用这一来源）
+- 更新清单：`PhoneProxySwitch/update.json`（固定由项目仓库 `main` 分支提供）
 - 图标资源：`PhoneProxySwitch/assets/app-icon.ico`（多尺寸 16–256）
 - 资源脚本：`PhoneProxySwitch/app.rc`（应用图标 + 版本信息）
 - 构建脚本：`PhoneProxySwitch/build.rs`（自动调用 Windows SDK `rc.exe` 编译并嵌入资源）
 - 配置：`PhoneProxySwitch/Cargo.toml`
-- 已编译并签名程序：`PhoneProxySwitch.exe`（Windows x64 GUI，带图标，单文件约 9.5 MB，含内置 ADB，v1.2.0）
+- 已编译并签名程序：`PhoneProxySwitch.exe`（Windows x64 GUI，带图标，单文件约 9.5 MB，含内置 ADB，v1.3.0）
 - 代码签名证书：`signing/PhoneProxySwitch-CodeSigning.cer`（本机当前用户自签名证书，RSA 3072 / SHA-256，有效期至 2031-12-19）
 - 重新签名脚本：`signing/sign.ps1`
 - 状态与备份文件：`%LOCALAPPDATA%\PhoneProxySwitch\state.cfg`、`%LOCALAPPDATA%\PhoneProxySwitch\backups\`、`%LOCALAPPDATA%\PhoneProxySwitch\logs\`、`%LOCALAPPDATA%\PhoneProxySwitch\adb\37.0.3\`
@@ -150,7 +150,8 @@ Copy-Item .\target\release\PhoneProxySwitch.exe .\PhoneProxySwitch.exe -Force
 pwsh -File .\signing\sign.ps1
 ```
 
-- 构建需要 Windows SDK 的 `rc.exe`；`build.rs` 会自动在 `C:\Program Files (x86)\Windows Kits\10\bin\<版本>\x64\rc.exe` 或 `C:\Program Files (x86)\Windows Kits\10\bin\<版本>\x64\rc.exe` 中查找，也可用环境变量 `RC_EXE` 指定。
+- 构建需要 Windows SDK 的 `rc.exe`；`build.rs` 会依次通过环境变量 `RC_EXE`、`WindowsSdkDir\bin\<版本>\x64\rc.exe`、标准 `C:\Program Files (x86)\Windows Kits\10\bin\<版本>\x64\rc.exe` 或 `C:\Program Files\Windows Kits\10\bin\<版本>\x64\rc.exe` 查找；未安装 SDK 时请设置 `RC_EXE`。
+- `signing\sign.ps1` 依次通过 `-SignTool` 参数、环境变量 `SIGNTOOL_EXE`、PATH、`WindowsSdkDir` 或标准 Windows Kits 目录查找 `signtool.exe`；找不到时会给出设置环境变量或安装 SDK 的明确提示，不依赖任何特定开发机盘符。
 - 签名证书为本机自签名证书，已加入当前用户的「受信任的根证书颁发机构」和「受信任的发布者」，仅在本机当前用户下显示为有效签名；**自签名不能保证在其他电脑或杀毒软件中避免 SmartScreen/误报**，正式分发需要购买 OV/EV 代码签名证书并做时间戳签名。
 - 重新编译会覆盖 exe 并移除旧签名，因此每次替换最终 exe 后需重新运行 `signing\sign.ps1`。
 

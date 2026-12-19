@@ -27,7 +27,6 @@ pub const LOG_KEEP_MAX: u32 = 50;
 pub const BACKUP_KEEP_DEFAULT: u32 = 5;
 pub const BACKUP_KEEP_MIN: u32 = 1;
 pub const BACKUP_KEEP_MAX: u32 = 100;
-pub const UPDATE_URL_MAX: usize = 512;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppSettings {
@@ -41,8 +40,6 @@ pub struct AppSettings {
     pub log_keep: u32,
     /// Number of backup-* folders to keep under backups\.
     pub backup_keep: u32,
-    /// Optional update manifest URL (HTTP/HTTPS) or local file path. Empty disables checks.
-    pub update_url: String,
 }
 
 impl Default for AppSettings {
@@ -56,7 +53,6 @@ impl Default for AppSettings {
             legal_accepted: false,
             log_keep: LOG_KEEP_DEFAULT,
             backup_keep: BACKUP_KEEP_DEFAULT,
-            update_url: String::new(),
         }
     }
 }
@@ -157,11 +153,8 @@ fn decode_text(s: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-pub fn load_settings_file() -> AppSettings {
+fn parse_settings_text(text: &str) -> AppSettings {
     let mut out = AppSettings::default();
-    let Ok(text) = fs::read_to_string(settings_path()) else {
-        return out;
-    };
     for raw in text.lines() {
         let line = raw.trim();
         if line.is_empty() || line.starts_with('#') {
@@ -205,11 +198,7 @@ pub fn load_settings_file() -> AppSettings {
                     out.backup_keep = clamp_backup_keep(n);
                 }
             }
-            "update_url_hex" => {
-                if let Some(s) = decode_text(v) {
-                    out.update_url = s.trim().chars().take(UPDATE_URL_MAX).collect();
-                }
-            }
+            // Unknown keys (including legacy update_url_hex) are intentionally ignored.
             _ => {}
         }
     }
@@ -219,9 +208,13 @@ pub fn load_settings_file() -> AppSettings {
     out
 }
 
-pub fn save_settings_file(s: &AppSettings) -> Result<(), String> {
-    let dir = app_data_dir();
-    fs::create_dir_all(&dir).map_err(|e| format!("创建配置目录失败: {}", e))?;
+pub fn load_settings_file() -> AppSettings {
+    fs::read_to_string(settings_path())
+        .map(|text| parse_settings_text(&text))
+        .unwrap_or_default()
+}
+
+fn render_settings_text(s: &AppSettings) -> String {
     let mut body = String::new();
     body.push_str("# PhoneProxySwitch local settings (never uploaded)\n");
     body.push_str("version=1\n");
@@ -243,13 +236,16 @@ pub fn save_settings_file(s: &AppSettings) -> Result<(), String> {
     body.push_str(&format!("log_keep={}\n", clamp_log_keep(s.log_keep)));
     body.push_str(&format!("backup_keep={}\n", clamp_backup_keep(s.backup_keep)));
     body.push_str(&format!(
-        "update_url_hex={}\n",
-        encode_text(s.update_url.trim())
-    ));
-    body.push_str(&format!(
         "legal_accepted={}\n",
         if s.legal_accepted { 1 } else { 0 }
     ));
+    body
+}
+
+pub fn save_settings_file(s: &AppSettings) -> Result<(), String> {
+    let dir = app_data_dir();
+    fs::create_dir_all(&dir).map_err(|e| format!("创建配置目录失败: {}", e))?;
+    let body = render_settings_text(s);
     let path = settings_path();
     let tmp = dir.join("settings.ini.tmp");
     fs::write(&tmp, body.as_bytes()).map_err(|e| format!("写入临时配置失败: {}", e))?;
@@ -477,5 +473,28 @@ mod tests {
         assert_eq!(clamp_log_keep(999), LOG_KEEP_MAX);
         assert_eq!(clamp_backup_keep(0), BACKUP_KEEP_MIN);
         assert_eq!(clamp_backup_keep(999), BACKUP_KEEP_MAX);
+    }
+
+    #[test]
+    fn legacy_update_url_is_ignored_and_not_persisted() {
+        let legacy = "\
+language=en
+theme=dark
+username_hex=74657374
+log_keep=7
+backup_keep=9
+update_url_hex=68747470733a2f2f6576696c2e6578616d706c652f7570646174652e6a736f6e
+legal_accepted=1
+";
+        let parsed = parse_settings_text(legacy);
+        assert_eq!(parsed.language, Lang::En);
+        assert_eq!(parsed.theme, ThemeMode::Dark);
+        assert_eq!(parsed.username, "test");
+        assert_eq!(parsed.log_keep, 7);
+        assert_eq!(parsed.backup_keep, 9);
+        let rendered = render_settings_text(&parsed);
+        assert!(!rendered.contains("update_url"));
+        assert!(rendered.contains("language=en"));
+        assert!(rendered.contains("log_keep=7"));
     }
 }

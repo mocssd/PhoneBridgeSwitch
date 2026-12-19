@@ -10,7 +10,7 @@ use legal::{legal_text, legal_title};
 use settings::{
     apply_settings, clear_password, current_settings, has_password,
     init_settings, is_en, set_password, theme_mode, tr, trs, verify_login, AppSettings, Lang, ThemeMode,
-    BACKUP_KEEP_MAX, BACKUP_KEEP_MIN, LOG_KEEP_MAX, LOG_KEEP_MIN, UPDATE_URL_MAX,
+    BACKUP_KEEP_MAX, BACKUP_KEEP_MIN, LOG_KEEP_MAX, LOG_KEEP_MIN,
 };
 
 use winapi::ctypes::c_void;
@@ -108,7 +108,6 @@ const ID_SET_SAVE: usize = 412;
 const ID_SET_CLOSE: usize = 413;
 const ID_SET_LOG_KEEP: usize = 414;
 const ID_SET_BACKUP_KEEP: usize = 415;
-const ID_SET_UPDATE_URL: usize = 416;
 const ID_SET_CHECK_UPDATE: usize = 417;
 const ID_LEGAL_CLOSE: usize = 420;
 const ID_LOGIN_USER: usize = 430;
@@ -152,7 +151,7 @@ const ID_SET_APP_TITLE: usize = 520;
 const ID_SET_APP_LANG_LABEL: usize = 521;
 const ID_SET_APP_THEME_LABEL: usize = 522;
 const ID_SET_APP_NOTE: usize = 523;
-const ID_SET_URL_LABEL: usize = 524;
+const ID_SET_UPDATE_SOURCE: usize = 524;
 const ID_SET_UPDATE_STATUS: usize = 525;
 const ID_SET_LOG_HINT: usize = 526;
 const ID_SET_BACKUP_HINT: usize = 527;
@@ -1308,7 +1307,7 @@ unsafe fn update_ui(rt: &Runtime, hinstance: HINSTANCE) {
     InvalidateRect(controls.status_main as HWND, std::ptr::null(), 1);
     InvalidateRect(controls.header_badge as HWND, std::ptr::null(), 1);
 
-    let can_enable = !snap.enabled && !snap.busy;
+    let can_enable = !snap.enabled && !snap.busy && !snap.adb_unavailable;
     EnableWindow(controls.btn_enable as HWND, if can_enable { 1 } else { 0 });
     EnableWindow(controls.btn_disable as HWND, if !snap.busy { 1 } else { 0 });
     EnableWindow(controls.btn_refresh as HWND, if !snap.busy { 1 } else { 0 });
@@ -1566,9 +1565,8 @@ unsafe fn open_external_url(url: &str) -> Result<(), String> {
 }
 
 /// Run the update check on a background thread so the UI stays responsive.
-/// `source_override` lets the settings dialog test the URL currently typed in
-/// its edit box before the user saves the settings.
-unsafe fn start_update_check(owner: HWND, source_override: Option<&str>) {
+/// The source is fixed to the project-owned repository manifest.
+unsafe fn start_update_check(owner: HWND) {
     if UPDATE_CHECKING.swap(true, Ordering::SeqCst) {
         let title = wide(trs("检查更新", "Check update"));
         let msg = wide(&tr(
@@ -1578,19 +1576,7 @@ unsafe fn start_update_check(owner: HWND, source_override: Option<&str>) {
         MessageBoxW(owner, msg.as_ptr(), title.as_ptr(), MB_OK | MB_ICONINFORMATION);
         return;
     }
-    let source = source_override
-        .map(|s| s.trim().to_string())
-        .unwrap_or_else(|| current_settings().update_url.trim().to_string());
-    if source.is_empty() {
-        UPDATE_CHECKING.store(false, Ordering::SeqCst);
-        let title = wide(trs("检查更新", "Check update"));
-        let msg = wide(&tr(
-            "尚未配置更新清单地址。\n\n请打开“设置 → 存储、日志与更新”，填写更新清单地址（http/https URL 或本地文件路径）并保存后再检查。",
-            "No update manifest is configured.\n\nOpen Settings → Storage, logs & updates, enter an update manifest URL (http/https) or local file path, save, and try again.",
-        ));
-        MessageBoxW(owner, msg.as_ptr(), title.as_ptr(), MB_OK | MB_ICONINFORMATION);
-        return;
-    }
+    let source = update::DEFAULT_UPDATE_URL;
     let settings_raw = SETTINGS_HWND.load(Ordering::SeqCst);
     let settings = if settings_raw != 0 && IsWindow(settings_raw as HWND) != 0 {
         Some(settings_raw as HWND)
@@ -1616,7 +1602,7 @@ unsafe fn start_update_check(owner: HWND, source_override: Option<&str>) {
         .map(|rt| rt.main_hwnd)
         .unwrap_or(owner as isize);
     thread::spawn(move || {
-        let result = update::check_for_update(env!("CARGO_PKG_VERSION"), &source);
+        let result = update::check_for_update(env!("CARGO_PKG_VERSION"));
         let payload = Box::new(UpdateThreadResult { result });
         let raw = Box::into_raw(payload);
         let main = main_raw as HWND;
@@ -1749,8 +1735,8 @@ unsafe fn finish_update_check(main: HWND, lparam: LPARAM) {
                 "{}\n\n{}",
                 summary,
                 tr(
-                    "请检查网络连接或更新清单地址是否正确，稍后重试。",
-                    "Check your network connection and the update manifest address, then try again."
+                    "请检查网络连接后重试（更新源固定为项目 GitHub 仓库）。",
+                    "Check your network connection and try again (the update source is fixed to the project's GitHub repository)."
                 )
             ));
             MessageBoxW(owner, msg.as_ptr(), title.as_ptr(), MB_OK | MB_ICONWARNING);
@@ -1864,7 +1850,7 @@ unsafe fn handle_main_command(hwnd: HWND, id: usize) {
             open_settings_window(hwnd);
         }
         ID_CHECK_UPDATE => {
-            start_update_check(hwnd, None);
+            start_update_check(hwnd);
         }
         ID_TRAY_SHOW => {
             show_main_window(hwnd);
@@ -2922,28 +2908,18 @@ unsafe fn build_settings_controls(hwnd: HWND, hinstance: HINSTANCE, cur: &AppSet
     create_label(
         hwnd,
         hinstance,
-        trs("更新清单地址", "Update manifest"),
+        trs(
+            "更新源：GitHub 仓库 mocssd/PhoneProxySwitch（固定）",
+            "Update source: GitHub repo mocssd/PhoneProxySwitch (fixed)",
+        ),
         48,
         618,
-        192,
+        500,
         20,
-        ID_SET_URL_LABEL,
+        ID_SET_UPDATE_SOURCE,
         theme().font_small,
         0,
     );
-    let edit_url = create_edit(
-        hwnd,
-        hinstance,
-        &cur.update_url,
-        252,
-        614,
-        318,
-        26,
-        ID_SET_UPDATE_URL,
-        theme().font_small,
-        ES_AUTOHSCROLL | WS_BORDER,
-    );
-    set_cue_banner(edit_url, trs("URL 或本地文件，可留空", "URL or local file, optional"));
     create_button(
         hwnd,
         hinstance,
@@ -2959,8 +2935,8 @@ unsafe fn build_settings_controls(hwnd: HWND, hinstance: HINSTANCE, cur: &AppSet
         hwnd,
         hinstance,
         trs(
-            "仅在点击“检查更新”时访问该地址；不后台自动联网。",
-            "Contacted only when you click Check update; no automatic background requests.",
+            "仅在点击“检查更新”时访问项目 GitHub 仓库的固定清单；不后台自动联网。",
+            "Contacted only when you click Check update; the manifest is fixed to the project's GitHub repository. No automatic background requests.",
         ),
         48,
         650,
@@ -3129,13 +3105,11 @@ unsafe fn save_settings_from_dialog(hwnd: HWND) {
     let pw2_ctl = GetDlgItem(hwnd, ID_SET_PW2 as i32);
     let log_ctl = GetDlgItem(hwnd, ID_SET_LOG_KEEP as i32);
     let backup_ctl = GetDlgItem(hwnd, ID_SET_BACKUP_KEEP as i32);
-    let url_ctl = GetDlgItem(hwnd, ID_SET_UPDATE_URL as i32);
     let username = get_control_text(user_ctl as isize).trim().to_string();
     let pw = get_control_text(pw_ctl as isize);
     let pw2 = get_control_text(pw2_ctl as isize);
     let log_keep_text = get_control_text(log_ctl as isize).trim().to_string();
     let backup_keep_text = get_control_text(backup_ctl as isize).trim().to_string();
-    let update_url = get_control_text(url_ctl as isize).trim().to_string();
 
     if username.is_empty() {
         set_text(err_ctl as isize, trs("用户名不能为空", "Username cannot be empty"));
@@ -3205,38 +3179,6 @@ unsafe fn save_settings_from_dialog(hwnd: HWND) {
             return;
         }
     };
-    if update_url.chars().count() > UPDATE_URL_MAX {
-        set_text(
-            err_ctl as isize,
-            &tr(
-                &format!("更新清单地址不能超过 {} 个字符", UPDATE_URL_MAX),
-                &format!("Update manifest address must be at most {} characters", UPDATE_URL_MAX),
-            ),
-        );
-        SetFocus(url_ctl);
-        return;
-    }
-    if update_url.contains(['\r', '\n']) {
-        set_text(
-            err_ctl as isize,
-            trs("更新清单地址不能包含换行", "Update manifest address cannot contain line breaks"),
-        );
-        SetFocus(url_ctl);
-        return;
-    }
-    let url_lower = update_url.to_ascii_lowercase();
-    if update_url.contains("://") && !(url_lower.starts_with("http://") || url_lower.starts_with("https://")) {
-        set_text(
-            err_ctl as isize,
-            trs(
-                "更新清单地址仅支持 http://、https:// 或本地文件路径",
-                "Update manifest supports only http://, https:// or a local file path",
-            ),
-        );
-        SetFocus(url_ctl);
-        return;
-    }
-
     let mut s = current_settings();
     s.language = if draft_is_en() { Lang::En } else { Lang::Zh };
     s.theme = if draft_is_dark() { ThemeMode::Dark } else { ThemeMode::Light };
@@ -3244,7 +3186,6 @@ unsafe fn save_settings_from_dialog(hwnd: HWND) {
     s.legal_accepted = true;
     s.log_keep = log_keep;
     s.backup_keep = backup_keep;
-    s.update_url = update_url;
     if !pw.is_empty() {
         set_password(&mut s, &pw);
     } else if DRAFT_CLEAR_PW.load(Ordering::Relaxed) {
@@ -3260,14 +3201,13 @@ unsafe fn save_settings_from_dialog(hwnd: HWND) {
     file_log(
         "INFO",
         &format!(
-            "设置已保存: language={:?}, theme={:?}, username={}, password_set={}, log_keep={}, backup_keep={}, update_url_set={}",
+            "设置已保存: language={:?}, theme={:?}, username={}, password_set={}, log_keep={}, backup_keep={}",
             s.language,
             s.theme,
             s.username,
             has_password(&s),
             s.log_keep,
-            s.backup_keep,
-            !s.update_url.is_empty()
+            s.backup_keep
         ),
     );
 
@@ -3357,7 +3297,7 @@ unsafe extern "system" fn settings_proc(
                 | ID_SET_LEGAL_DESC | ID_SET_STORE_DESC | ID_SET_UPDATE_STATUS => p.muted,
                 ID_SET_USER_LABEL | ID_SET_PW_LABEL | ID_SET_PW2_LABEL | ID_SET_APP_LANG_LABEL
                 | ID_SET_APP_THEME_LABEL | ID_SET_LOG_LABEL | ID_SET_BACKUP_LABEL
-                | ID_SET_URL_LABEL | ID_SET_LOG_HINT | ID_SET_BACKUP_HINT => p.text2,
+                | ID_SET_UPDATE_SOURCE | ID_SET_LOG_HINT | ID_SET_BACKUP_HINT => p.text2,
                 _ => p.text,
             };
             SetBkMode(hdc, OPAQUE as i32);
@@ -3423,8 +3363,7 @@ unsafe extern "system" fn settings_proc(
                     open_legal_window(hwnd, 4, hinstance);
                 }
                 ID_SET_CHECK_UPDATE => {
-                    let url = get_control_text(GetDlgItem(hwnd, ID_SET_UPDATE_URL as i32) as isize);
-                    start_update_check(hwnd, Some(&url));
+                    start_update_check(hwnd);
                 }
                 ID_SET_SAVE => {
                     save_settings_from_dialog(hwnd);

@@ -1,24 +1,68 @@
 param(
     [string]$Exe = (Join-Path $PSScriptRoot '..\PhoneProxySwitch.exe'),
-    [string]$Thumbprint = 'A615B32C42D784EAE3CA636461E8625FA37B837C'
+    [string]$Thumbprint = 'A615B32C42D784EAE3CA636461E8625FA37B837C',
+    [string]$SignTool = ''
 )
 
 $ErrorActionPreference = 'Stop'
 
-$exePath = (Resolve-Path -LiteralPath $Exe).Path
-$signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Directory -ErrorAction SilentlyContinue |
-    Sort-Object Name -Descending |
-    ForEach-Object { Join-Path $_.FullName 'x64\signtool.exe' } |
-    Where-Object { Test-Path $_ } |
-    Select-Object -First 1
-if (-not $signtool) {
-    $signtool = (Get-Command signtool.exe -ErrorAction SilentlyContinue).Source
-}
-if (-not $signtool) {
-    throw '未找到 signtool.exe，请安装 Windows SDK。'
+function Resolve-SignToolPath {
+    param([string]$Explicit)
+
+    foreach ($candidate in @($Explicit, $env:SIGNTOOL_EXE)) {
+        if (-not [string]::IsNullOrWhiteSpace($candidate) -and (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+            return (Resolve-Path -LiteralPath $candidate).Path
+        }
+    }
+
+    $cmd = Get-Command signtool.exe -ErrorAction SilentlyContinue
+    if ($cmd) {
+        return $cmd.Source
+    }
+
+    $roots = @()
+    if (-not [string]::IsNullOrWhiteSpace($env:WindowsSdkDir)) {
+        $sdkBin = Join-Path $env:WindowsSdkDir 'bin'
+        if (Test-Path -LiteralPath $sdkBin -PathType Container) {
+            $roots += $sdkBin
+        } else {
+            $roots += $env:WindowsSdkDir
+        }
+    }
+    $pf86 = ${env:ProgramFiles(x86)}
+    if (-not [string]::IsNullOrWhiteSpace($pf86)) {
+        $roots += (Join-Path $pf86 'Windows Kits\10\bin')
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
+        $roots += (Join-Path $env:ProgramFiles 'Windows Kits\10\bin')
+    }
+
+    foreach ($root in $roots) {
+        if ([string]::IsNullOrWhiteSpace($root) -or -not (Test-Path -LiteralPath $root -PathType Container)) {
+            continue
+        }
+        $versions = Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue |
+            Sort-Object Name -Descending
+        foreach ($version in $versions) {
+            foreach ($arch in @('x64', 'x86')) {
+                $candidate = Join-Path $version.FullName "$arch\signtool.exe"
+                if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                    return $candidate
+                }
+            }
+        }
+    }
+
+    return $null
 }
 
-& $signtool sign /fd SHA256 /sha1 $Thumbprint /d 'PhoneProxySwitch' /du 'https://phoneproxyswitch.local' $exePath
+$exePath = (Resolve-Path -LiteralPath $Exe).Path
+$resolvedSignTool = Resolve-SignToolPath -Explicit $SignTool
+if (-not $resolvedSignTool) {
+    throw '未找到 signtool.exe。请安装 Windows SDK、设置环境变量 SIGNTOOL_EXE，或通过 -SignTool 指定完整路径。'
+}
+
+& $resolvedSignTool sign /fd SHA256 /sha1 $Thumbprint /d 'PhoneProxySwitch' /du 'https://phoneproxyswitch.local' $exePath
 if ($LASTEXITCODE -ne 0) {
     throw "signtool 签名失败，退出码 $LASTEXITCODE"
 }

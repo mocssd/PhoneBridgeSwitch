@@ -30,7 +30,7 @@ pub fn legal_text(kind: u8) -> &'static str {
 
 const EULA_ZH: &str = r#"PhoneProxySwitch 用户许可协议（EULA）
 
-版本：1.2　生效日期：2026-12-19
+版本：1.3　生效日期：2026-12-19
 
 1. 许可授予
 在您遵守本协议的前提下，开发者授予您一项有限的、非独占的、不可转让的许可，允许您在个人设备或经授权的内部环境中安装、运行和使用 PhoneProxySwitch，并为调试、兼容或合法合规的本地代理共享目的进行必要配置。若代码仓库中另行附带开源许可证（如 LICENSE 文件），则代码部分的具体授权以该许可证为准。
@@ -69,7 +69,7 @@ const EULA_ZH: &str = r#"PhoneProxySwitch 用户许可协议（EULA）
 
 const EULA_EN: &str = r#"PhoneProxySwitch End User License Agreement (EULA)
 
-Version: 1.2  Effective date: 2026-12-19
+Version: 1.3  Effective date: 2026-12-19
 
 1. License Grant
 Subject to your compliance with this Agreement, the developer grants you a limited, non-exclusive, non-transferable license to install, run and use PhoneProxySwitch on your personal devices or in an authorized internal environment, and to configure it for debugging, compatibility testing, or lawful local proxy sharing. Where the source repository includes an open-source license (such as a LICENSE file), the license terms of that file govern the source code.
@@ -108,17 +108,17 @@ This Agreement is not legal advice. If you intend to distribute the Software com
 
 const PRIVACY_ZH: &str = r#"PhoneProxySwitch 用户隐私协议
 
-版本：1.2　生效日期：2026-12-19
+版本：1.3　生效日期：2026-12-19
 
 1. 概述
 PhoneProxySwitch 是一款在您的 Windows 电脑上运行的本地网络辅助工具，用于通过 USB/ADB 将本机端口转发到手机上的 HTTP 代理，并按需切换 Windows 系统代理。我们高度重视您的隐私：本软件不设服务器账号体系，不收集、不上传、不出售您的个人信息，也不包含广告 SDK 或行为统计 SDK。
 
 2. 我们不收集的信息
-本软件不会向开发者或任何第三方服务器传输以下信息：您的姓名、手机号、邮箱、设备标识、浏览记录、代理访问内容、登录凭据、IP 地址或位置信息。软件内没有遥测、埋点、崩溃上报，也不会在后台自动发起更新请求。仅当您主动点击“检查更新”时，软件才会访问您在设置中填写的更新清单地址（HTTP/HTTPS URL 或本地文件），读取版本号与更新说明；该请求不会上传您的设置、日志或备份。与访问普通网页相同，目标服务器可能看到您的 IP 地址及常规 HTTP 请求信息。更新清单由您自行配置，开发者不运营更新服务器。访问 Google、X 等第三方网站时，相关数据由您与第三方服务及您的网络运营商直接处理，不经过开发者服务器。
+本软件不会向开发者或任何第三方服务器传输以下信息：您的姓名、手机号、邮箱、设备标识、浏览记录、代理访问内容、登录凭据、IP 地址或位置信息。软件内没有遥测、埋点、崩溃上报，也不会在后台自动发起更新请求。仅当您主动点击“检查更新”时，软件才会访问本项目固定 GitHub 仓库中的更新清单（`https://raw.githubusercontent.com/mocssd/PhoneProxySwitch/main/update.json`），读取版本号与更新说明；该请求不会上传您的设置、日志或备份。与访问普通网页相同，目标服务器（GitHub）可能看到您的 IP 地址及常规 HTTP 请求信息。更新源由软件固定指向项目仓库，设置中不提供自定义地址。访问 Google、X 等第三方网站时，相关数据由您与第三方服务及您的网络运营商直接处理，不经过开发者服务器。
 
 3. 仅保存在本机的数据
 为完成工具功能与您的设置，以下数据仅保存在您本机的 `%LOCALAPPDATA%\PhoneProxySwitch` 目录中，不会自动上传：
-（1）`settings.ini`：界面语言、浅色/深色主题、本地用户名、加盐哈希后的密码（不保存明文密码）、协议确认状态、日志/备份保留上限与您填写的更新清单地址（如有）；
+（1）`settings.ini`：界面语言、浅色/深色主题、本地用户名、加盐哈希后的密码（不保存明文密码）、协议确认状态、日志/备份保留上限；
 （2）`logs\phone-proxy-switch.log`：运行日志，可能包含时间、设备序列号（ADB 序列号）、代理与端口状态、本机文件路径、错误信息等；
 （3）`backups\backup-时间戳\`：开启代理时生成的网络配置备份，可能包含系统代理注册表设置、hosts 文件、DNS/路由/WinHTTP 快照等；
 （4）`adb\`：从程序内置资源解压的 ADB 可执行文件及 DLL 缓存；
@@ -131,7 +131,7 @@ PhoneProxySwitch 是一款在您的 Windows 电脑上运行的本地网络辅助
 我们不会共享、转让或公开披露您的本地数据，除非获得您的明确同意或法律法规强制要求。您主动将日志、备份、仓库或截图分享给他人或公开上传时，请自行检查并脱敏其中的设备序列号、路径、网络配置等敏感信息。
 
 6. 您的权利与删除方式
-您可以随时在设置中修改用户名、密码、语言、主题、日志/备份保留上限与更新清单地址；可关闭并退出本软件；可删除 `%LOCALAPPDATA%\PhoneProxySwitch` 整个目录以清除日志、备份、ADB 缓存与本地配置（删除前请确认代理已恢复、重要备份已另行保存）。删除配置目录后将恢复默认设置并取消本地登录密码。
+您可以随时在设置中修改用户名、密码、语言、主题、日志/备份保留上限；可关闭并退出本软件；可删除 `%LOCALAPPDATA%\PhoneProxySwitch` 整个目录以清除日志、备份、ADB 缓存与本地配置（删除前请确认代理已恢复、重要备份已另行保存）。删除配置目录后将恢复默认设置并取消本地登录密码。
 
 7. 未成年人保护
 若您为未满 14 周岁的未成年人，请在监护人陪同下阅读本协议并在监护人同意和指导下使用本软件。
@@ -147,17 +147,17 @@ PhoneProxySwitch 是一款在您的 Windows 电脑上运行的本地网络辅助
 
 const PRIVACY_EN: &str = r#"PhoneProxySwitch Privacy Policy
 
-Version: 1.2  Effective date: 2026-12-19
+Version: 1.3  Effective date: 2026-12-19
 
 1. Overview
 PhoneProxySwitch is a local network utility for Windows that forwards a local port over USB/ADB to an HTTP proxy running on your phone and switches the Windows system proxy when requested. We respect your privacy. The Software has no server-side account system, does not collect, upload or sell personal information, and contains no advertising or analytics SDKs.
 
 2. Information We Do Not Collect
-The Software does not transmit to the developer or any third-party server: your name, phone number, email, device identifiers, browsing history, proxied content, login credentials, IP address or location. There is no telemetry, tracking, crash reporting or automatic background update request. Only when you explicitly click “Check update” does the Software contact the update manifest address you configured in Settings (an HTTP/HTTPS URL or a local file) to read the version number and release notes. That request does not upload your settings, logs or backups. As with any ordinary web request, the target server may see your IP address and standard HTTP request information. You configure the manifest yourself; the developer does not operate an update server. When you access third-party sites such as Google or X, data is handled directly between you, those third parties and your network operator, not through any developer server.
+The Software does not transmit to the developer or any third-party server: your name, phone number, email, device identifiers, browsing history, proxied content, login credentials, IP address or location. There is no telemetry, tracking, crash reporting or automatic background update request. Only when you explicitly click “Check update” does the Software contact the fixed update manifest in this project's GitHub repository (`https://raw.githubusercontent.com/mocssd/PhoneProxySwitch/main/update.json`) to read the version number and release notes. That request does not upload your settings, logs or backups. As with any ordinary web request, the target server (GitHub) may see your IP address and standard HTTP request information. The update source is fixed to the project repository; Settings does not allow custom URLs. When you access third-party sites such as Google or X, data is handled directly between you, those third parties and your network operator, not through any developer server.
 
 3. Data Stored Only on Your Device
 To provide functionality and remember your settings, the following data is stored locally under `%LOCALAPPDATA%\PhoneProxySwitch` and is not uploaded automatically:
-(1) `settings.ini`: UI language, light/dark theme, local username, salted password hash (never plaintext), legal acceptance state, log/backup retention limits and any update manifest address you enter;
+(1) `settings.ini`: UI language, light/dark theme, local username, salted password hash (never plaintext), legal acceptance state, log/backup retention limits;
 (2) `logs\phone-proxy-switch.log`: runtime logs that may contain timestamps, ADB device serial numbers, proxy/port status, local paths and error messages;
 (3) `backups\backup-<timestamp>\`: network configuration backups created when you enable the proxy, which may contain system proxy registry values, the hosts file, DNS/route/WinHTTP snapshots;
 (4) `adb\`: cached ADB executable and DLLs extracted from bundled resources;
@@ -170,7 +170,7 @@ The data above is used solely on your device for proxy forwarding, automatic rec
 We do not share, transfer or disclose local data except with your explicit consent or as required by law. If you share logs, backups, the repository or screenshots publicly, review and redact device serials, paths and network configuration first.
 
 6. Your Choices and Deletion
-You may change your username, password, language, theme, log/backup retention limits and update manifest address in Settings, exit the Software, or delete the whole `%LOCALAPPDATA%\PhoneProxySwitch` directory to remove logs, backups, ADB cache and local settings (make sure the proxy is restored and keep any backup you need first). Deleting the settings directory restores defaults and removes the local login password.
+You may change your username, password, language, theme, log/backup retention limits in Settings, exit the Software, or delete the whole `%LOCALAPPDATA%\PhoneProxySwitch` directory to remove logs, backups, ADB cache and local settings (make sure the proxy is restored and keep any backup you need first). Deleting the settings directory restores defaults and removes the local login password.
 
 7. Minors
 If you are under 14, please read this policy with your guardian and use the Software only with their consent and guidance.
@@ -186,7 +186,7 @@ For questions, use the project repository's Issue tracker (do not paste personal
 
 const DISCLAIMER_ZH: &str = r#"PhoneProxySwitch 免责声明
 
-版本：1.2　生效日期：2026-12-19
+版本：1.3　生效日期：2026-12-19
 
 1. 工具性质
 本软件是一款本地网络辅助工具，仅用于通过 USB/ADB 在本机与您已获授权的手机之间转发 HTTP 代理端口，并辅助切换/恢复 Windows 系统代理。本软件不提供 VPN 服务、不提供代理服务器、网络节点、订阅或任何跨境联网通道，不包含加密伪装、流量混淆或绕过网络监管的专门功能。
@@ -216,7 +216,7 @@ const DISCLAIMER_ZH: &str = r#"PhoneProxySwitch 免责声明
 
 const DISCLAIMER_EN: &str = r#"PhoneProxySwitch Disclaimer
 
-Version: 1.2  Effective date: 2026-12-19
+Version: 1.3  Effective date: 2026-12-19
 
 1. Nature of the Tool
 This Software is a local network utility that only forwards an HTTP proxy port between your own Windows PC and an authorized phone over USB/ADB, and helps switch/recover the Windows system proxy. It does not provide a VPN service, proxy server, network nodes, subscriptions or any cross-border network channel, and contains no dedicated encryption obfuscation, traffic masquerading or regulatory-evasion features.
@@ -246,7 +246,7 @@ This Disclaimer is not legal advice and does not exclude or limit liability that
 
 const THIRD_PARTY_ZH: &str = r#"PhoneProxySwitch 第三方组件与开源许可说明
 
-版本：1.2　生效日期：2026-12-19
+版本：1.3　生效日期：2026-12-19
 
 本软件在开发和分发过程中使用了以下第三方组件与开源软件。各组件的版权与许可归其各自作者所有；本说明不改变其原始许可条款。
 
@@ -277,7 +277,7 @@ Every Proxy、Android、Google、X、Windows 等名称、图标和商标归其�
 
 const THIRD_PARTY_EN: &str = r#"PhoneProxySwitch Third-Party Components & Licenses
 
-Version: 1.2  Effective date: 2026-12-19
+Version: 1.3  Effective date: 2026-12-19
 
 This Software uses the following third-party and open-source components. Copyright and license rights remain with their respective authors; this notice does not modify their original terms.
 

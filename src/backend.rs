@@ -958,22 +958,6 @@ pub fn ensure_bundled_adb() -> Result<PathBuf, String> {
     Ok(dir.join("adb.exe"))
 }
 
-pub fn find_external_adb() -> PathBuf {
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            candidates.push(dir.join("adb.exe"));
-            candidates.push(dir.join("platform-tools").join("adb.exe"));
-        }
-    }
-    for p in candidates {
-        if p.exists() {
-            return p;
-        }
-    }
-    PathBuf::from("adb.exe")
-}
-
 pub fn adb_output(adb: &Path, args: &[&str]) -> Result<(bool, String), String> {
     let mut cmd = ProcessCommand::new(adb);
     cmd.args(args)
@@ -1347,6 +1331,7 @@ pub struct ProgressUi {
 pub struct UiSnapshot {
     pub enabled: bool,
     pub busy: bool,
+    pub adb_unavailable: bool,
     pub status_main: String,
     /// 0 neutral, 1 success, 2 warning, 3 error
     pub status_kind: u8,
@@ -1364,6 +1349,7 @@ impl Default for UiSnapshot {
         Self {
             enabled: false,
             busy: true,
+            adb_unavailable: false,
             status_main: tr("正在检测…", "Checking…"),
             status_kind: 0,
             detail: tr(
@@ -1403,7 +1389,8 @@ pub fn push_log_level(shared: &Arc<Mutex<UiSnapshot>>, level: &str, msg: &str) {
 
 pub struct Controller {
     shared: Arc<Mutex<UiSnapshot>>,
-    adb: PathBuf,
+    adb: Option<PathBuf>,
+    adb_error: Option<String>,
     enabled: bool,
     busy: bool,
     note: Option<String>,
@@ -1418,41 +1405,42 @@ pub struct Controller {
     last_backup: Option<PathBuf>,
 }
 
+fn controller_adb_state(result: Result<PathBuf, String>) -> (Option<PathBuf>, Option<String>) {
+    match result {
+        Ok(path) => (Some(path), None),
+        Err(e) => (None, Some(e)),
+    }
+}
+
 impl Controller {
     pub fn new(shared: Arc<Mutex<UiSnapshot>>) -> Self {
-        let adb = match ensure_bundled_adb() {
-            Ok(path) => {
-                push_log_level(
-                    &shared,
-                    "INFO",
-                    &tr(
-                        &format!("使用内置 ADB: {}", path.display()),
-                        &format!("Using bundled ADB: {}", path.display()),
+        let (adb, adb_error) = controller_adb_state(ensure_bundled_adb());
+        if let Some(path) = &adb {
+            push_log_level(
+                &shared,
+                "INFO",
+                &tr(
+                    &format!("使用内置 ADB: {}", path.display()),
+                    &format!("Using bundled ADB: {}", path.display()),
+                ),
+            );
+        } else {
+            let err = adb_error.as_deref().unwrap_or("未知错误");
+            push_log_level(
+                &shared,
+                "ERROR",
+                &tr(
+                    &format!(
+                        "内置 ADB 解压失败: {}；不会改用外部 adb，请检查本地数据目录权限或磁盘空间。",
+                        err
                     ),
-                );
-                path
-            }
-            Err(e) => {
-                let fallback = find_external_adb();
-                push_log_level(
-                    &shared,
-                    "ERROR",
-                    &tr(
-                        &format!(
-                            "内置 ADB 解压失败: {}；回退到外部 adb: {}",
-                            e,
-                            fallback.display()
-                        ),
-                        &format!(
-                            "Failed to unpack bundled ADB: {}; falling back to external adb: {}",
-                            e,
-                            fallback.display()
-                        ),
+                    &format!(
+                        "Failed to unpack bundled ADB: {}; external adb will not be used. Check permissions or free space in the local app data directory.",
+                        err
                     ),
-                );
-                fallback
-            }
-        };
+                ),
+            );
+        }
         let latest = latest_backup_dir();
         if let Some(p) = &latest {
             if let Ok(mut s) = shared.lock() {
@@ -1462,6 +1450,7 @@ impl Controller {
         let mut c = Self {
             shared,
             adb,
+            adb_error,
             enabled: false,
             busy: true,
             note: None,
@@ -1476,11 +1465,21 @@ impl Controller {
             last_backup: latest,
         };
         c.recover_previous_session();
+        let adb_desc = c
+            .adb
+            .as_deref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| {
+                format!(
+                    "<unavailable: {}>",
+                    c.adb_error.as_deref().unwrap_or("unknown error")
+                )
+            });
         file_log(
             "INFO",
             &format!(
                 "控制器初始化完成: adb={}, 最新备份={}",
-                c.adb.display(),
+                adb_desc,
                 c.last_backup
                     .as_ref()
                     .map(|p| p.display().to_string())
@@ -1489,6 +1488,16 @@ impl Controller {
         );
         // (file_log keeps a stable diagnostic tail regardless of UI language.)
         c
+    }
+
+    fn adb_path(&self) -> Option<&Path> {
+        self.adb.as_deref()
+    }
+
+    fn remove_forward_best_effort(&self, serial: Option<&str>) {
+        if let Some(adb) = self.adb_path() {
+            remove_forward(adb, serial);
+        }
     }
 
     fn log(&self, msg: &str) {
@@ -1568,13 +1577,13 @@ impl Controller {
                 Ok(()) => self.log("已自动恢复原 Windows 系统代理设置。"),
                 Err(e) => self.log_err(&format!("自动恢复系统代理失败: {}", e)),
             }
-            remove_forward(&self.adb, None);
+            self.remove_forward_best_effort(None);
             let _ = save_state(false, None);
         }
     }
 
     fn detect_serial(&self) -> Option<String> {
-        list_devices(&self.adb).ok().and_then(|v| v.into_iter().next())
+        list_devices(self.adb_path()?).ok().and_then(|v| v.into_iter().next())
     }
 
     pub fn enable(&mut self) {
@@ -1586,6 +1595,14 @@ impl Controller {
         self.set_busy(true);
         self.note = None;
         self.log(&tr("开始开启代理流程…", "Starting the proxy enable flow…"));
+        let Some(adb) = self.adb.clone() else {
+            let reason = self.adb_error.clone().unwrap_or_else(|| "未知错误".to_string());
+            self.fail_progress(&tr(
+                &format!("内置 ADB 不可用，无法开启代理: {}", reason),
+                &format!("Bundled ADB is unavailable; cannot enable the proxy: {}", reason),
+            ));
+            return;
+        };
 
         // Stage 1: full network backup.
         self.set_progress(
@@ -1676,7 +1693,7 @@ impl Controller {
             &backup_dir,
         );
 
-        let devices = match list_devices(&self.adb) {
+        let devices = match list_devices(&adb) {
             Ok(v) => v,
             Err(e) => {
                 self.fail_progress(&format!(
@@ -1704,7 +1721,7 @@ impl Controller {
         let serial = devices[0].clone();
         self.log(&format!("{}: {}", tr("检测到 ADB 设备", "ADB device detected"), serial));
 
-        if let Err(e) = ensure_forward(&self.adb, &serial) {
+        if let Err(e) = ensure_forward(&adb, &serial) {
             self.fail_progress(&format!(
                 "{}{}",
                 tr("建立 ADB 转发失败: ", "Failed to create ADB port forward: "),
@@ -1745,7 +1762,7 @@ impl Controller {
                 "请检查手机 Every Proxy 的 HTTP Proxy 开关以及手机 VPN 是否已开启；未通过验证时不会修改 Windows 系统代理。",
                 "Check that Every Proxy's HTTP Proxy switch and the phone VPN are on. Windows proxy settings are not modified unless verification passes.",
             ));
-            let _ = remove_forward(&self.adb, Some(&serial));
+            let _ = remove_forward(&adb, Some(&serial));
             self.fail_progress(&format!(
                 "{}{}",
                 tr("上游代理不可用：", "Upstream proxy unavailable: "),
@@ -1780,7 +1797,7 @@ impl Controller {
         // be recovered on the next launch.
         if let Err(e) = save_state(true, self.backup.as_ref()) {
             self.backup = None;
-            let _ = remove_forward(&self.adb, Some(&serial));
+            let _ = remove_forward(&adb, Some(&serial));
             self.fail_progress(&format!(
                 "{}{}",
                 tr(
@@ -1808,7 +1825,7 @@ impl Controller {
             let _ = restore_proxy_settings(self.backup.as_ref());
             let _ = save_state(false, None);
             self.backup = None;
-            let _ = remove_forward(&self.adb, Some(&serial));
+            let _ = remove_forward(&adb, Some(&serial));
             self.fail_progress(&format!(
                 "{}{}",
                 tr("设置 Windows 系统代理失败: ", "Failed to set Windows system proxy: "),
@@ -1866,7 +1883,7 @@ impl Controller {
                     e
                 )),
             }
-            remove_forward(&self.adb, self.serial.as_deref());
+            self.remove_forward_best_effort(self.serial.as_deref());
             self.enabled = false;
             self.backup = None;
             self.serial = None;
@@ -1897,7 +1914,7 @@ impl Controller {
                     "The proxy was not enabled by this app; no system proxy restore needed.",
                 ));
             }
-            remove_forward(&self.adb, None);
+            self.remove_forward_best_effort(None);
         }
         self.note = None;
         self.set_busy(false);
@@ -1917,7 +1934,7 @@ impl Controller {
                 e
             )),
         }
-        remove_forward(&self.adb, self.serial.as_deref());
+        self.remove_forward_best_effort(self.serial.as_deref());
         self.enabled = false;
         self.backup = None;
         self.serial = None;
@@ -1947,7 +1964,7 @@ impl Controller {
                     "检测到 Windows 系统代理已被外部手动关闭或修改，停止自动监控（不会覆盖你的手动设置）。",
                     "Windows system proxy was changed manually; stopped monitoring and left your manual settings untouched.",
                 ));
-                remove_forward(&self.adb, self.serial.as_deref());
+                self.remove_forward_best_effort(self.serial.as_deref());
                 self.enabled = false;
                 self.backup = None;
                 self.serial = None;
@@ -1967,7 +1984,8 @@ impl Controller {
                 "Local port 127.0.0.1:8080 is unreachable; trying to rebuild ADB forward…",
             ));
             if let Some(serial) = self.detect_serial() {
-                match ensure_forward(&self.adb, &serial) {
+                let Some(adb) = self.adb_path() else { return; };
+                match ensure_forward(adb, &serial) {
                     Ok(()) => self.log(&format!(
                         "{}{}",
                         tr("已自动重建 ADB 转发（", "ADB forward rebuilt ("),
@@ -2015,7 +2033,8 @@ impl Controller {
                     ));
                     if self.fail_streak == 1 {
                         if let Some(serial) = self.detect_serial() {
-                            match ensure_forward(&self.adb, &serial) {
+                            let Some(adb) = self.adb_path() else { return; };
+                            match ensure_forward(adb, &serial) {
                                 Ok(()) => self.log(&tr(
                                     "已尝试刷新 ADB 转发，等待下一次健康检查…",
                                     "Tried to refresh ADB forward; waiting for the next health check…",
@@ -2041,7 +2060,14 @@ impl Controller {
     }
 
     pub fn refresh_status(&mut self) {
-        let devices_res = list_devices(&self.adb);
+        let adb_err = self
+            .adb_error
+            .clone()
+            .unwrap_or_else(|| tr("内置 ADB 不可用", "Bundled ADB unavailable"));
+        let devices_res = match self.adb_path() {
+            Some(adb) => list_devices(adb),
+            None => Err(adb_err.clone()),
+        };
         let (device_text, first_serial) = match &devices_res {
             Ok(v) if !v.is_empty() => (
                 format!("{}{}", tr("已连接 ", "Connected "), v[0]),
@@ -2065,7 +2091,11 @@ impl Controller {
             }
         }
 
-        let (forward_text, _forwarding_to_our_port) = match list_forwards(&self.adb) {
+        let forwards_res = match self.adb_path() {
+            Some(adb) => list_forwards(adb),
+            None => Err(adb_err.clone()),
+        };
+        let (forward_text, _forwarding_to_our_port) = match forwards_res {
             Ok(entries) => {
                 let ours = entries
                     .iter()
@@ -2141,6 +2171,15 @@ impl Controller {
                     2u8,
                 )
             }
+        } else if self.adb.is_none() {
+            (
+                format!(
+                    "● {}：{}",
+                    tr("内置 ADB 不可用", "Bundled ADB unavailable"),
+                    short(&adb_err)
+                ),
+                3u8,
+            )
         } else if let Some(note) = &self.note {
             (format!("● {}", note), 2u8)
         } else if let Ok(cur) = read_proxy_state() {
@@ -2194,6 +2233,7 @@ impl Controller {
         if let Ok(mut s) = self.shared.lock() {
             s.enabled = self.enabled;
             s.busy = self.busy;
+            s.adb_unavailable = self.adb.is_none();
             s.status_main = status_main;
             s.status_kind = status_kind;
             s.detail = detail;
@@ -2336,6 +2376,16 @@ mod tests {
         assert!(BUNDLED_ADB_EXE.len() > 8_000_000);
         assert!(BUNDLED_ADB_WIN_API.len() > 50_000);
         assert!(BUNDLED_ADB_WIN_USB.len() > 50_000);
+    }
+
+    #[test]
+    fn bundled_adb_failure_has_no_external_fallback() {
+        let (path, error) = controller_adb_state(Err("解压失败".to_string()));
+        assert!(path.is_none());
+        assert_eq!(error.as_deref(), Some("解压失败"));
+        let ok = controller_adb_state(Ok(PathBuf::from("C:\\appdata\\adb.exe")));
+        assert_eq!(ok.0, Some(PathBuf::from("C:\\appdata\\adb.exe")));
+        assert!(ok.1.is_none());
     }
 
     #[test]

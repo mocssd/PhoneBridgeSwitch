@@ -1,12 +1,12 @@
 use std::cmp::Ordering;
-use std::fs;
 use std::ptr;
 use winreg::RegKey;
 use winreg::enums::{HKEY_CURRENT_USER, KEY_READ};
 
-use crate::settings::UPDATE_URL_MAX;
-
+pub const DEFAULT_UPDATE_URL: &str =
+    "https://raw.githubusercontent.com/mocssd/PhoneProxySwitch/main/update.json";
 const MAX_MANIFEST_BYTES: usize = 512 * 1024;
+const ALLOWED_DOWNLOAD_PATH_PREFIX: &str = "/mocssd/phoneproxyswitch/";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateCheck {
@@ -214,6 +214,34 @@ fn parse_manifest_fields(text: &str) -> (String, String, String, String) {
     }
 }
 
+pub fn is_allowed_download_url(url: &str) -> bool {
+    let url = url.trim();
+    if url.is_empty() || url.bytes().any(|b| b <= 0x20 || b == 0x7f) {
+        return false;
+    }
+    let Ok(parsed) = parse_http_url(url) else {
+        return false;
+    };
+    if !parsed.https || parsed.port != 443 || !parsed.host.eq_ignore_ascii_case("github.com") {
+        return false;
+    }
+    if parsed.path.contains(['#', '\\']) {
+        return false;
+    }
+    let path_no_query = parsed.path.split('?').next().unwrap_or(&parsed.path);
+    let lower = path_no_query.to_ascii_lowercase();
+    if lower.contains('%') {
+        return false;
+    }
+    if path_no_query
+        .split('/')
+        .any(|segment| segment == "." || segment == "..")
+    {
+        return false;
+    }
+    lower.starts_with(ALLOWED_DOWNLOAD_PATH_PREFIX)
+}
+
 fn parse_manifest(current: &str, text: &str) -> Result<UpdateCheck, String> {
     let (latest, url, notes, sha256) = parse_manifest_fields(text);
     if latest.is_empty() {
@@ -221,6 +249,9 @@ fn parse_manifest(current: &str, text: &str) -> Result<UpdateCheck, String> {
     }
     if parse_version(&latest).is_none() {
         return Err(format!("更新清单中的版本号无效: {}", latest));
+    }
+    if !url.is_empty() && !is_allowed_download_url(&url) {
+        return Err("更新清单中的下载地址不在项目仓库允许范围内".to_string());
     }
     let newer = version_is_newer(&latest, current)
         .ok_or_else(|| format!("当前版本号无效: {}", current))?;
@@ -616,48 +647,19 @@ fn http_get(url: &str) -> Result<String, String> {
     }
 }
 
-fn local_path_from_source(source: &str) -> Option<std::path::PathBuf> {
-    let s = source.trim();
-    if let Some(rest) = s.strip_prefix("file:///") {
-        let mut p = rest.replace('/', "\\");
-        // file:///C:/dir/file -> C:\dir\file
-        if p.as_bytes().get(2) == Some(&b':') && p.starts_with('\\') {
-            p.remove(0);
-        }
-        return Some(std::path::PathBuf::from(p));
-    }
-    if s.contains("://") {
-        None
-    } else {
-        Some(std::path::PathBuf::from(s))
-    }
-}
-
-/// Check a user-supplied update manifest (HTTP/HTTPS URL or local file).
-/// The manifest can be a JSON object or simple `key=value` text with:
-/// `version` (or `tag_name`), optional `url`/`download_url`/`html_url`,
-/// `notes` and `sha256`.
-pub fn check_for_update(current_version: &str, source: &str) -> Result<UpdateCheck, String> {
+fn fetch_and_parse(current_version: &str, source: &str) -> Result<UpdateCheck, String> {
     let source = source.trim();
     if source.is_empty() {
-        return Err("尚未配置更新清单地址，请先在“设置 → 存储、日志与更新”中填写。".to_string());
+        return Err("更新清单地址为空".to_string());
     }
-    if source.chars().count() > UPDATE_URL_MAX {
-        return Err("更新清单地址过长（最多 512 个字符）".to_string());
-    }
-    let lower = source.to_ascii_lowercase();
-    let body = if lower.starts_with("http://") || lower.starts_with("https://") {
-        http_get(source)?
-    } else {
-        let path = local_path_from_source(source).unwrap_or_else(|| std::path::PathBuf::from(source));
-        let meta = fs::metadata(&path).map_err(|e| format!("无法读取更新清单 {}: {}", path.display(), e))?;
-        if meta.len() as usize > MAX_MANIFEST_BYTES {
-            return Err("更新清单过大（超过 512 KB）".to_string());
-        }
-        let bytes = fs::read(&path).map_err(|e| format!("无法读取更新清单 {}: {}", path.display(), e))?;
-        String::from_utf8_lossy(&bytes).to_string()
-    };
+    let body = http_get(source)?;
     parse_manifest(current_version, &body)
+}
+
+/// Check the project-owned update manifest. The manifest source is fixed in
+/// this binary; users cannot supply an arbitrary URL or local file path.
+pub fn check_for_update(current_version: &str) -> Result<UpdateCheck, String> {
+    fetch_and_parse(current_version, DEFAULT_UPDATE_URL)
 }
 
 #[cfg(test)]
@@ -665,6 +667,9 @@ mod tests {
     use super::*;
     use std::io::{Read as _, Write as _};
     use std::net::TcpListener;
+
+    const REPO_ASSET: &str =
+        "https://github.com/mocssd/PhoneProxySwitch/releases/download/V1.3.0/PhoneProxySwitch.exe";
 
     #[test]
     fn version_compare_handles_v_prefix_and_lengths() {
@@ -676,53 +681,97 @@ mod tests {
     }
 
     #[test]
+    fn update_source_is_fixed_to_project_repository() {
+        assert_eq!(
+            DEFAULT_UPDATE_URL,
+            "https://raw.githubusercontent.com/mocssd/PhoneProxySwitch/main/update.json"
+        );
+        assert!(DEFAULT_UPDATE_URL.starts_with("https://"));
+    }
+
+    #[test]
+    fn download_url_must_be_project_repository_https() {
+        assert!(is_allowed_download_url(REPO_ASSET));
+        assert!(is_allowed_download_url(
+            "https://github.com/mocssd/PhoneProxySwitch/raw/main/PhoneProxySwitch.exe"
+        ));
+        assert!(!is_allowed_download_url(
+            "http://github.com/mocssd/PhoneProxySwitch/releases/download/V1.3.0/PhoneProxySwitch.exe"
+        ));
+        assert!(!is_allowed_download_url(
+            "https://github.com/other/PhoneProxySwitch/releases/download/V1.3.0/PhoneProxySwitch.exe"
+        ));
+        assert!(!is_allowed_download_url(
+            "https://github.com/mocssd/PhoneProxySwitch.evil/releases/download/V1.3.0/PhoneProxySwitch.exe"
+        ));
+        assert!(!is_allowed_download_url(
+            "https://evil.example/mocssd/PhoneProxySwitch/PhoneProxySwitch.exe"
+        ));
+        assert!(!is_allowed_download_url(
+            "https://user@github.com/mocssd/PhoneProxySwitch/releases/download/V1.3.0/PhoneProxySwitch.exe"
+        ));
+        assert!(!is_allowed_download_url(
+            "https://github.com:444/mocssd/PhoneProxySwitch/releases/download/V1.3.0/PhoneProxySwitch.exe"
+        ));
+        assert!(!is_allowed_download_url(
+            "https://github.com/mocssd/PhoneProxySwitch/a%2f..%2f..%2fother/repo/PhoneProxySwitch.exe"
+        ));
+        assert!(!is_allowed_download_url(
+            "https://github.com/mocssd/PhoneProxySwitch/%252e%252e/other/repo/PhoneProxySwitch.exe"
+        ));
+        assert!(!is_allowed_download_url(
+            "https://github.com/mocssd/PhoneProxySwitch/a\nb/PhoneProxySwitch.exe"
+        ));
+    }
+
+    #[test]
     fn parses_json_manifest_with_github_aliases() {
-        let body = r#"{
-            "tag_name": "v2.0.0",
-            "html_url": "https://example.com/releases/v2.0.0",
-            "body": "Line1\nLine2 \"quoted\"",
-            "sha256": "abc123"
-        }"#;
-        let info = parse_manifest("1.2.0", body).unwrap();
+        let body = format!(
+            r#"{{
+                "tag_name": "v2.0.0",
+                "html_url": "{}",
+                "body": "Line1\nLine2 \"quoted\"",
+                "sha256": "abc123"
+            }}"#,
+            REPO_ASSET
+        );
+        let info = parse_manifest("1.2.0", &body).unwrap();
         assert_eq!(info.latest, "v2.0.0");
         assert!(info.newer);
-        assert_eq!(info.url, "https://example.com/releases/v2.0.0");
+        assert_eq!(info.url, REPO_ASSET);
         assert_eq!(info.notes, "Line1\nLine2 \"quoted\"");
         assert_eq!(info.sha256, "abc123");
     }
 
     #[test]
     fn parses_key_value_manifest_and_marks_older() {
-        let body = "# local manifest\nversion=1.0.0\nurl=https://example.com/a.exe\nnotes=Old build\n";
-        let info = parse_manifest("1.2.0", body).unwrap();
+        let body = format!(
+            "# local manifest\nversion=1.0.0\nurl={}\nnotes=Old build\n",
+            REPO_ASSET
+        );
+        let info = parse_manifest("1.2.0", &body).unwrap();
         assert_eq!(info.latest, "1.0.0");
         assert!(!info.newer);
-        assert_eq!(info.url, "https://example.com/a.exe");
+        assert_eq!(info.url, REPO_ASSET);
         assert_eq!(info.notes, "Old build");
     }
 
     #[test]
-    fn missing_version_is_rejected() {
+    fn rejects_missing_version_and_external_download_url() {
         assert!(parse_manifest("1.2.0", r#"{"url":"https://example.com"}"#).is_err());
         assert!(parse_manifest("1.2.0", "notes=only notes").is_err());
-    }
-
-    #[test]
-    fn local_file_manifest_works() {
-        let path = std::env::temp_dir().join(format!("pps-update-test-{}.txt", std::process::id()));
-        fs::write(&path, "version=9.9.9\nurl=https://example.com/dl\nnotes=hello\n").unwrap();
-        let info = check_for_update("1.2.0", &path.display().to_string()).unwrap();
-        assert!(info.newer);
-        assert_eq!(info.latest, "9.9.9");
-        let _ = fs::remove_file(&path);
-        assert!(check_for_update("1.2.0", "").is_err());
+        let body = r#"{"version":"2.0.0","url":"https://evil.example/app.exe"}"#;
+        assert!(parse_manifest("1.2.0", body).is_err());
     }
 
     #[test]
     fn http_manifest_fetch_works() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        let body = r#"{"version":"3.0.0","url":"https://example.com/app.exe","notes":"New version"}"#;
+        let body = format!(
+            r#"{{"version":"3.0.0","url":"{}","notes":"New version"}}"#,
+            REPO_ASSET
+        );
         let resp = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
             body.len(),
@@ -737,10 +786,21 @@ mod tests {
             }
         });
         let url = format!("http://127.0.0.1:{}/update.json", addr.port());
-        let info = check_for_update("1.2.0", &url).unwrap();
+        let info = fetch_and_parse("1.2.0", &url).unwrap();
         assert!(info.newer);
         assert_eq!(info.latest, "3.0.0");
         assert_eq!(info.notes, "New version");
         handle.join().unwrap();
+    }
+
+    #[test]
+    fn repo_update_manifest_matches_current_version_and_asset() {
+        let body = include_str!("../update.json");
+        let info = parse_manifest(env!("CARGO_PKG_VERSION"), body).unwrap();
+        assert_eq!(info.latest, env!("CARGO_PKG_VERSION"));
+        assert!(!info.newer);
+        assert!(is_allowed_download_url(&info.url));
+        assert_eq!(info.sha256.len(), 64);
+        assert!(info.sha256.chars().all(|c| c.is_ascii_hexdigit()));
     }
 }

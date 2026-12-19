@@ -1,0 +1,6 @@
+{
+  "version": "1.3.0",
+  "url": "https://github.com/mocssd/PhoneProxySwitch/releases/download/V1.3.0/PhoneProxySwitch.exe",
+  "notes": "仅使用内置 ADB，移除构建与签名脚本中的本机 SDK 路径；更新源固定为项目 GitHub 仓库，移除自定义更新地址输入，并同步法律文本与文档。",
+  "sha256": "3A82BD66A6580C0F2551C17C2471249D98534BF4ED2A0AD1AE2AE7C0C01FA1D1"
+}
