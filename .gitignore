@@ -8,3 +8,15 @@
 *.pid
 Thumbs.db
 desktop.ini
+
+# Local app data, credentials and signing private keys (never commit)
+settings.ini
+state.cfg
+.env
+.env.*
+*.pfx
+*.p12
+*.pvk
+*.key
+*.pem
+*.snk
