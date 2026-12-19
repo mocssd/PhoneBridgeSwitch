@@ -11,6 +11,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use winreg::RegKey;
 use winreg::enums::*;
 
+use crate::settings::{is_en, tr};
+
 pub const OUR_ADDR: &str = "127.0.0.1:8080";
 pub const BYPASS: &str = "<local>;127.0.0.1;localhost;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;192.168.*";
 pub const INTERNET_SETTINGS_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
@@ -309,19 +311,19 @@ pub fn system_proxy_summary() -> String {
             if st.proxy_enable == Some(1) {
                 let server = st
                     .proxy_server
-                    .unwrap_or_else(|| "(未填写地址)".to_string());
-                format!("已开启 [{}]", short(&server))
+                    .unwrap_or_else(|| tr("(未填写地址)", "(no address)"));
+                format!("{} [{}]", tr("已开启", "On"), short(&server))
             } else if let Some(pac) = st
                 .auto_config_url
                 .as_deref()
                 .filter(|s| !s.trim().is_empty())
             {
-                format!("PAC 已配置 [{}]", short(pac))
+                format!("{} [{}]", tr("PAC 已配置", "PAC configured"), short(pac))
             } else {
-                "已关闭".to_string()
+                tr("已关闭", "Off")
             }
         }
-        Err(e) => format!("读取失败: {}", short(&e)),
+        Err(e) => format!("{}{}", tr("读取失败: ", "Read failed: "), short(&e)),
     }
 }
 
@@ -1243,9 +1245,12 @@ impl Default for UiSnapshot {
         Self {
             enabled: false,
             busy: true,
-            status_main: "正在检测…".to_string(),
+            status_main: tr("正在检测…", "Checking…"),
             status_kind: 0,
-            detail: "正在检测 ADB 设备、端口 8080 与 Windows 系统代理…".to_string(),
+            detail: tr(
+                "正在检测 ADB 设备、端口 8080 与 Windows 系统代理…",
+                "Checking ADB device, port 8080 and Windows system proxy…",
+            ),
             log: String::new(),
             log_version: 0,
             backup_path: String::new(),
@@ -1301,7 +1306,10 @@ impl Controller {
                 push_log_level(
                     &shared,
                     "INFO",
-                    &format!("使用内置 ADB: {}", path.display()),
+                    &tr(
+                        &format!("使用内置 ADB: {}", path.display()),
+                        &format!("Using bundled ADB: {}", path.display()),
+                    ),
                 );
                 path
             }
@@ -1310,10 +1318,17 @@ impl Controller {
                 push_log_level(
                     &shared,
                     "ERROR",
-                    &format!(
-                        "内置 ADB 解压失败: {}；回退到外部 adb: {}",
-                        e,
-                        fallback.display()
+                    &tr(
+                        &format!(
+                            "内置 ADB 解压失败: {}；回退到外部 adb: {}",
+                            e,
+                            fallback.display()
+                        ),
+                        &format!(
+                            "Failed to unpack bundled ADB: {}; falling back to external adb: {}",
+                            e,
+                            fallback.display()
+                        ),
                     ),
                 );
                 fallback
@@ -1353,6 +1368,7 @@ impl Controller {
                     .unwrap_or_else(|| "(无)".to_string())
             ),
         );
+        // (file_log keeps a stable diagnostic tail regardless of UI language.)
         c
     }
 
@@ -1409,15 +1425,18 @@ impl Controller {
         if let Ok(mut s) = self.shared.lock() {
             s.progress = Some(ProgressUi {
                 percent: 100,
-                title: "开启失败".to_string(),
-                step: "开启代理失败".to_string(),
+                title: tr("开启失败", "Failed to start"),
+                step: tr("开启代理失败", "Could not enable the proxy"),
                 detail: error.to_string(),
                 backup_path,
                 done: true,
                 error: true,
             });
         }
-        self.note = Some("开启失败，查看日志了解详情".to_string());
+        self.note = Some(tr(
+            "开启失败，查看日志了解详情",
+            "Failed to enable; check the log for details",
+        ));
         self.set_busy(false);
         self.refresh_status();
     }
@@ -1441,63 +1460,88 @@ impl Controller {
 
     pub fn enable(&mut self) {
         if self.enabled {
-            self.log("代理已经处于开启状态。");
+            self.log(&tr("代理已经处于开启状态。", "The proxy is already enabled."));
             self.refresh_status();
             return;
         }
         self.set_busy(true);
         self.note = None;
-        self.log("开始开启代理流程…");
+        self.log(&tr("开始开启代理流程…", "Starting the proxy enable flow…"));
 
         // Stage 1: full network backup.
         self.set_progress(
-            "正在开启代理",
-            "正在备份当前网络设置…",
-            "正在备份 Windows 系统代理、hosts、DNS/路由等网络配置，并生成应急恢复脚本…",
+            &tr("正在开启代理", "Starting proxy"),
+            &tr("正在备份当前网络设置…", "Backing up current network settings…"),
+            &tr(
+                "正在备份 Windows 系统代理、hosts、DNS/路由等网络配置，并生成应急恢复脚本…",
+                "Backing up Windows proxy, hosts, DNS/route settings and generating emergency restore scripts…",
+            ),
             5,
             "",
         );
         let backup_info = match create_network_backup() {
             Ok(info) => info,
             Err(e) => {
-                self.fail_progress(&format!("备份当前网络设置失败，已中止开启: {}", e));
+                self.fail_progress(&format!(
+                    "{}: {}",
+                    tr(
+                        "备份当前网络设置失败，已中止开启",
+                        "Failed to back up current network settings; aborted"
+                    ),
+                    e
+                ));
                 return;
             }
         };
         for w in &backup_info.warnings {
-            self.log(&format!("备份提醒: {}", w));
+            self.log(&format!("{}: {}", tr("备份提醒", "Backup warning"), w));
         }
         let backup_dir = backup_info.dir.display().to_string();
         self.last_backup = Some(backup_info.dir.clone());
         if let Ok(mut s) = self.shared.lock() {
             s.backup_path = backup_dir.clone();
         }
-        self.log(&format!("已备份当前网络设置到: {}", backup_dir));
         self.log(&format!(
-            "备份的原始系统代理: ProxyEnable={}，ProxyServer={}；hosts 文件: {}",
+            "{}{}",
+            tr("已备份当前网络设置到: ", "Backed up current network settings to: "),
+            backup_dir
+        ));
+        self.log(&format!(
+            "{}ProxyEnable={}{}ProxyServer={}{}hosts {}",
+            tr("备份的原始系统代理: ", "Original system proxy backed up: "),
             backup_info
                 .proxy
                 .proxy_enable
                 .map(|v| v.to_string())
-                .unwrap_or_else(|| "<未设置>".to_string()),
+                .unwrap_or_else(|| tr("<未设置>", "<unset>")),
+            tr("，", "; "),
             backup_info
                 .proxy
                 .proxy_server
                 .as_deref()
-                .unwrap_or("<未设置>"),
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| tr("<未设置>", "<unset>")),
+            tr("；", "; "),
             if backup_info.hosts_backed_up {
-                "已备份"
+                tr("已备份", "backed up")
             } else {
-                "未备份"
+                tr("未备份", "not backed up")
             }
         ));
-        self.log("备份包含: 系统代理注册表、hosts、DNS/路由/WinHTTP 快照，以及 restore.cmd / restore.ps1 应急恢复脚本。");
+        self.log(&tr(
+            "备份包含: 系统代理注册表、hosts、DNS/路由/WinHTTP 快照，以及 restore.cmd / restore.ps1 应急恢复脚本。",
+            "Backup includes: system proxy registry, hosts, DNS/route/WinHTTP snapshots, and restore.cmd / restore.ps1 emergency scripts.",
+        ));
 
         // Stage 2: enable proxy.
-        let backup_detail = format!("备份位置：{}\n正在检测 ADB 设备…", backup_dir);
+        let backup_detail = if is_en() {
+            format!("Backup location: {}\nDetecting ADB devices…", backup_dir)
+        } else {
+            format!("备份位置：{}\n正在检测 ADB 设备…", backup_dir)
+        };
         self.set_progress(
-            "正在开启代理",
-            "正在开启代理…",
+            &tr("正在开启代理", "Starting proxy"),
+            &tr("正在开启代理…", "Enabling proxy…"),
             &backup_detail,
             28,
             &backup_dir,
@@ -1507,59 +1551,98 @@ impl Controller {
             Ok(v) => v,
             Err(e) => {
                 self.fail_progress(&format!(
-                    "运行 ADB 失败: {}。请确认 USB 调试已开启并已授权本机。",
-                    e
+                    "{}{}",
+                    tr(
+                        "运行 ADB 失败: ",
+                        "Failed to run ADB: "
+                    ),
+                    if is_en() {
+                        format!("{}. Make sure USB debugging is enabled and this PC is authorized.", e)
+                    } else {
+                        format!("{}。请确认 USB 调试已开启并已授权本机。", e)
+                    }
                 ));
                 return;
             }
         };
         if devices.is_empty() {
-            self.fail_progress(
+            self.fail_progress(&tr(
                 "未检测到已授权的 ADB 设备。请检查：USB 数据线已连接、手机已开启 USB 调试、电脑已允许调试授权。",
-            );
-            return;
-        }
-        let serial = devices[0].clone();
-        self.log(&format!("检测到 ADB 设备: {}", serial));
-
-        if let Err(e) = ensure_forward(&self.adb, &serial) {
-            self.fail_progress(&format!(
-                "建立 ADB 转发失败: {}。如果 8080 端口被其他程序占用，请先关闭占用程序。",
-                e
+                "No authorized ADB device found. Check the USB cable, enable USB debugging on the phone, and allow this PC in the authorization prompt.",
             ));
             return;
         }
-        self.log("ADB 转发已建立: 127.0.0.1:8080 -> 手机 127.0.0.1:8080");
+        let serial = devices[0].clone();
+        self.log(&format!("{}: {}", tr("检测到 ADB 设备", "ADB device detected"), serial));
 
-        self.set_progress(
-            "正在开启代理",
-            "正在开启代理…",
-            &format!(
+        if let Err(e) = ensure_forward(&self.adb, &serial) {
+            self.fail_progress(&format!(
+                "{}{}",
+                tr("建立 ADB 转发失败: ", "Failed to create ADB port forward: "),
+                if is_en() {
+                    format!("{}. If port 8080 is in use, close the program that occupies it first.", e)
+                } else {
+                    format!("{}。如果 8080 端口被其他程序占用，请先关闭占用程序。", e)
+                }
+            ));
+            return;
+        }
+        self.log(&tr(
+            "ADB 转发已建立: 127.0.0.1:8080 -> 手机 127.0.0.1:8080",
+            "ADB forward created: 127.0.0.1:8080 -> phone 127.0.0.1:8080",
+        ));
+
+        let tls_detail = if is_en() {
+            format!(
+                "Backup location: {}\nVerifying upstream TLS link ({}:{})…",
+                backup_dir, HEALTH_HOST, HEALTH_PORT
+            )
+        } else {
+            format!(
                 "备份位置：{}\n正在验证上游 TLS 链路（{}:{}）…",
                 backup_dir, HEALTH_HOST, HEALTH_PORT
-            ),
+            )
+        };
+        self.set_progress(
+            &tr("正在开启代理", "Starting proxy"),
+            &tr("正在开启代理…", "Enabling proxy…"),
+            &tls_detail,
             58,
             &backup_dir,
         );
         if let Err(e) = check_proxy_tls_default(HEALTH_HOST, HEALTH_PORT) {
-            self.log_err(&format!("代理链路验证失败: {}", e));
-            self.log("请检查手机 Every Proxy 的 HTTP Proxy 开关以及手机 VPN 是否已开启；未通过验证时不会修改 Windows 系统代理。");
+            self.log_err(&format!("{}: {}", tr("代理链路验证失败", "Proxy link check failed"), e));
+            self.log(&tr(
+                "请检查手机 Every Proxy 的 HTTP Proxy 开关以及手机 VPN 是否已开启；未通过验证时不会修改 Windows 系统代理。",
+                "Check that Every Proxy's HTTP Proxy switch and the phone VPN are on. Windows proxy settings are not modified unless verification passes.",
+            ));
             let _ = remove_forward(&self.adb, Some(&serial));
             self.fail_progress(&format!(
-                "上游代理不可用：{}。请确认手机 Every Proxy 与 VPN 已开启（系统代理未被修改）。",
-                e
+                "{}{}",
+                tr("上游代理不可用：", "Upstream proxy unavailable: "),
+                if is_en() {
+                    format!("{}. Make sure Every Proxy and the phone VPN are on (Windows proxy was not modified).", e)
+                } else {
+                    format!("{}。请确认手机 Every Proxy 与 VPN 已开启（系统代理未被修改）。", e)
+                }
             ));
             return;
         }
         self.log(&format!(
-            "代理链路 TLS 验证通过: 127.0.0.1:8080 -> {}:{}",
-            HEALTH_HOST, HEALTH_PORT
+            "{}: 127.0.0.1:8080 -> {}:{}",
+            tr("代理链路 TLS 验证通过", "Proxy link TLS check passed"),
+            HEALTH_HOST,
+            HEALTH_PORT
         ));
 
         let backup = match read_proxy_state() {
             Ok(b) => b,
             Err(e) => {
-                self.fail_progress(&format!("读取 Windows 当前系统代理失败: {}", e));
+                self.fail_progress(&format!(
+                    "{}{}",
+                    tr("读取 Windows 当前系统代理失败: ", "Failed to read current Windows proxy: "),
+                    e
+                ));
                 return;
             }
         };
@@ -1569,14 +1652,26 @@ impl Controller {
         if let Err(e) = save_state(true, self.backup.as_ref()) {
             self.backup = None;
             let _ = remove_forward(&self.adb, Some(&serial));
-            self.fail_progress(&format!("保存状态文件失败，已中止开启以避免无法自动恢复: {}", e));
+            self.fail_progress(&format!(
+                "{}{}",
+                tr(
+                    "保存状态文件失败，已中止开启以避免无法自动恢复: ",
+                    "Failed to save state file; aborted to avoid an unrecoverable state: "
+                ),
+                e
+            ));
             return;
         }
 
+        let write_detail = if is_en() {
+            format!("Backup location: {}\nWriting Windows system proxy…", backup_dir)
+        } else {
+            format!("备份位置：{}\n正在写入 Windows 系统代理…", backup_dir)
+        };
         self.set_progress(
-            "正在开启代理",
-            "正在开启代理…",
-            &format!("备份位置：{}\n正在写入 Windows 系统代理…", backup_dir),
+            &tr("正在开启代理", "Starting proxy"),
+            &tr("正在开启代理…", "Enabling proxy…"),
+            &write_detail,
             84,
             &backup_dir,
         );
@@ -1585,7 +1680,11 @@ impl Controller {
             let _ = save_state(false, None);
             self.backup = None;
             let _ = remove_forward(&self.adb, Some(&serial));
-            self.fail_progress(&format!("设置 Windows 系统代理失败: {}", e));
+            self.fail_progress(&format!(
+                "{}{}",
+                tr("设置 Windows 系统代理失败: ", "Failed to set Windows system proxy: "),
+                e
+            ));
             return;
         }
         self.enabled = true;
@@ -1595,15 +1694,29 @@ impl Controller {
         self.fail_streak = 0;
         self.last_health = Instant::now();
         self.last_refresh = Instant::now();
-        self.log("已开启代理并将 Windows 系统代理设为 127.0.0.1:8080。");
-        self.log("其他软件手动设置 HTTP 代理时：IP 地址 127.0.0.1，端口 8080，用户名和密码留空。");
-        self.finish_progress(
-            "代理已开启",
-            "代理已开启",
-            &format!(
+        self.log(&tr(
+            "已开启代理并将 Windows 系统代理设为 127.0.0.1:8080。",
+            "Proxy enabled and Windows system proxy set to 127.0.0.1:8080.",
+        ));
+        self.log(&tr(
+            "其他软件手动设置 HTTP 代理时：IP 地址 127.0.0.1，端口 8080，用户名和密码留空。",
+            "When configuring HTTP proxy manually in other apps: IP 127.0.0.1, port 8080, username and password blank.",
+        ));
+        let done_detail = if is_en() {
+            format!(
+                "Proxy TLS check passed; Windows system proxy set to {}\nBackup location: {}\nFor emergency recovery, run restore.cmd in the backup folder.",
+                OUR_ADDR, backup_dir
+            )
+        } else {
+            format!(
                 "代理链路 TLS 验证通过；系统代理已设为 {}\n备份位置：{}\n如需应急恢复，可运行备份目录中的 restore.cmd。",
                 OUR_ADDR, backup_dir
-            ),
+            )
+        };
+        self.finish_progress(
+            &tr("代理已开启", "Proxy enabled"),
+            &tr("代理已开启", "Proxy enabled"),
+            &done_detail,
             &backup_dir,
         );
         self.set_busy(false);
@@ -1614,8 +1727,15 @@ impl Controller {
         self.set_busy(true);
         if self.enabled {
             match restore_proxy_settings(self.backup.as_ref()) {
-                Ok(()) => self.log("已关闭代理并恢复原 Windows 系统代理设置。"),
-                Err(e) => self.log_err(&format!("恢复系统代理时出错: {}", e)),
+                Ok(()) => self.log(&tr(
+                    "已关闭代理并恢复原 Windows 系统代理设置。",
+                    "Proxy disabled and original Windows system proxy settings restored.",
+                )),
+                Err(e) => self.log_err(&format!(
+                    "{}{}",
+                    tr("恢复系统代理时出错: ", "Error restoring system proxy: "),
+                    e
+                )),
             }
             remove_forward(&self.adb, self.serial.as_deref());
             self.enabled = false;
@@ -1625,18 +1745,28 @@ impl Controller {
             self.port_ok = false;
             self.upstream_ok = None;
             let _ = save_state(false, None);
-            self.log("ADB 转发 tcp:8080 已移除。");
+            self.log(&tr("ADB 转发 tcp:8080 已移除。", "ADB forward tcp:8080 removed."));
         } else if user_initiated {
             let current = read_proxy_state().unwrap_or_default();
             if current.proxy_enable == Some(1)
                 && current.proxy_server.as_deref() == Some(OUR_ADDR)
             {
                 match restore_proxy_settings(None) {
-                    Ok(()) => self.log("检测到残留的系统代理 127.0.0.1:8080，已关闭并恢复直连。"),
-                    Err(e) => self.log_err(&format!("关闭残留系统代理失败: {}", e)),
+                    Ok(()) => self.log(&tr(
+                        "检测到残留的系统代理 127.0.0.1:8080，已关闭并恢复直连。",
+                        "Residual system proxy 127.0.0.1:8080 detected; disabled and restored to direct connection.",
+                    )),
+                    Err(e) => self.log_err(&format!(
+                        "{}{}",
+                        tr("关闭残留系统代理失败: ", "Failed to clear residual system proxy: "),
+                        e
+                    )),
                 }
             } else {
-                self.log("当前未由本软件开启代理，无需恢复系统代理。");
+                self.log(&tr(
+                    "当前未由本软件开启代理，无需恢复系统代理。",
+                    "The proxy was not enabled by this app; no system proxy restore needed.",
+                ));
             }
             remove_forward(&self.adb, None);
         }
@@ -1648,8 +1778,15 @@ impl Controller {
     fn auto_disable(&mut self) {
         self.set_busy(true);
         match restore_proxy_settings(self.backup.as_ref()) {
-            Ok(()) => self.log("已自动恢复原 Windows 系统代理设置。"),
-            Err(e) => self.log_err(&format!("自动恢复系统代理出错: {}", e)),
+            Ok(()) => self.log(&tr(
+                "已自动恢复原 Windows 系统代理设置。",
+                "Original Windows system proxy settings restored automatically.",
+            )),
+            Err(e) => self.log_err(&format!(
+                "{}{}",
+                tr("自动恢复系统代理出错: ", "Auto-restore of system proxy failed: "),
+                e
+            )),
         }
         remove_forward(&self.adb, self.serial.as_deref());
         self.enabled = false;
@@ -1659,7 +1796,10 @@ impl Controller {
         self.port_ok = false;
         self.upstream_ok = None;
         let _ = save_state(false, None);
-        self.note = Some("已自动关闭：上游代理连续不可用，已恢复原系统代理".to_string());
+        self.note = Some(tr(
+            "已自动关闭：上游代理连续不可用，已恢复原系统代理",
+            "Auto-disabled: upstream proxy stayed unavailable; original system proxy restored",
+        ));
         self.set_busy(false);
         self.refresh_status();
     }
@@ -1674,7 +1814,10 @@ impl Controller {
             let ours = current.proxy_enable == Some(1)
                 && current.proxy_server.as_deref() == Some(OUR_ADDR);
             if !ours {
-                self.log("检测到 Windows 系统代理已被外部手动关闭或修改，停止自动监控（不会覆盖你的手动设置）。");
+                self.log(&tr(
+                    "检测到 Windows 系统代理已被外部手动关闭或修改，停止自动监控（不会覆盖你的手动设置）。",
+                    "Windows system proxy was changed manually; stopped monitoring and left your manual settings untouched.",
+                ));
                 remove_forward(&self.adb, self.serial.as_deref());
                 self.enabled = false;
                 self.backup = None;
@@ -1690,14 +1833,28 @@ impl Controller {
         let port_ok = tcp_port_ok();
         if !port_ok && self.last_rebuild.elapsed() >= Duration::from_secs(2) {
             self.last_rebuild = Instant::now();
-            self.log("检测到本地端口 127.0.0.1:8080 不可连接，尝试自动重建 ADB 转发…");
+            self.log(&tr(
+                "检测到本地端口 127.0.0.1:8080 不可连接，尝试自动重建 ADB 转发…",
+                "Local port 127.0.0.1:8080 is unreachable; trying to rebuild ADB forward…",
+            ));
             if let Some(serial) = self.detect_serial() {
                 match ensure_forward(&self.adb, &serial) {
-                    Ok(()) => self.log(&format!("已自动重建 ADB 转发（{}）。", serial)),
-                    Err(e) => self.log_err(&format!("自动重建 ADB 转发失败: {}", e)),
+                    Ok(()) => self.log(&format!(
+                        "{}{}",
+                        tr("已自动重建 ADB 转发（", "ADB forward rebuilt ("),
+                        format!("{}）。", serial)
+                    )),
+                    Err(e) => self.log_err(&format!(
+                        "{}{}",
+                        tr("自动重建 ADB 转发失败: ", "Failed to rebuild ADB forward: "),
+                        e
+                    )),
                 }
             } else {
-                self.log("ADB 设备未连接，无法自动重建转发。");
+                self.log(&tr(
+                    "ADB 设备未连接，无法自动重建转发。",
+                    "ADB device not connected; cannot rebuild forward automatically.",
+                ));
             }
         }
 
@@ -1707,7 +1864,10 @@ impl Controller {
                 Ok(()) => {
                     self.port_ok = true;
                     if self.fail_streak > 0 {
-                        self.log("代理链路 TLS 健康检查已恢复正常。");
+                        self.log(&tr(
+                            "代理链路 TLS 健康检查已恢复正常。",
+                            "Proxy TLS health check recovered.",
+                        ));
                     }
                     self.fail_streak = 0;
                     self.upstream_ok = Some(true);
@@ -1716,19 +1876,34 @@ impl Controller {
                     self.port_ok = port_ok;
                     self.fail_streak += 1;
                     self.log_err(&format!(
-                        "健康检查失败 ({}/2): {}:{} - {}",
-                        self.fail_streak, HEALTH_HOST, HEALTH_PORT, err
+                        "{}{}/2{}: {}:{} - {}",
+                        tr("健康检查失败 (", "Health check failed ("),
+                        self.fail_streak,
+                        ")",
+                        HEALTH_HOST,
+                        HEALTH_PORT,
+                        err
                     ));
                     if self.fail_streak == 1 {
                         if let Some(serial) = self.detect_serial() {
                             match ensure_forward(&self.adb, &serial) {
-                                Ok(()) => self.log("已尝试刷新 ADB 转发，等待下一次健康检查…"),
-                                Err(e) => self.log_err(&format!("刷新 ADB 转发失败: {}", e)),
+                                Ok(()) => self.log(&tr(
+                                    "已尝试刷新 ADB 转发，等待下一次健康检查…",
+                                    "Tried to refresh ADB forward; waiting for the next health check…",
+                                )),
+                                Err(e) => self.log_err(&format!(
+                                    "{}{}",
+                                    tr("刷新 ADB 转发失败: ", "Failed to refresh ADB forward: "),
+                                    e
+                                )),
                             }
                         }
                         self.upstream_ok = Some(false);
                     } else {
-                        self.log("上游代理连续不可用，自动关闭代理并恢复原系统代理，避免电脑断网。");
+                        self.log(&tr(
+                            "上游代理连续不可用，自动关闭代理并恢复原系统代理，避免电脑断网。",
+                            "Upstream proxy stayed unavailable; auto-disabled the proxy and restored the original system proxy to avoid losing connectivity.",
+                        ));
                         self.auto_disable();
                     }
                 }
@@ -1739,9 +1914,21 @@ impl Controller {
     pub fn refresh_status(&mut self) {
         let devices_res = list_devices(&self.adb);
         let (device_text, first_serial) = match &devices_res {
-            Ok(v) if !v.is_empty() => (format!("已连接 {}", v[0]), Some(v[0].clone())),
-            Ok(_) => ("未检测到设备（请检查 USB 调试）".to_string(), None),
-            Err(e) => (format!("ADB 异常: {}", short(e)), None),
+            Ok(v) if !v.is_empty() => (
+                format!("{}{}", tr("已连接 ", "Connected "), v[0]),
+                Some(v[0].clone()),
+            ),
+            Ok(_) => (
+                tr(
+                    "未检测到设备（请检查 USB 调试）",
+                    "No device found (check USB debugging)",
+                ),
+                None,
+            ),
+            Err(e) => (
+                format!("{}{}", tr("ADB 异常: ", "ADB error: "), short(e)),
+                None,
+            ),
         };
         if self.serial.is_none() {
             if let Some(s) = first_serial {
@@ -1755,11 +1942,14 @@ impl Controller {
                     .iter()
                     .find(|e| e.local == "tcp:8080" && e.remote == "tcp:8080");
                 match ours {
-                    Some(e) => (format!("已建立（{}）", e.serial), true),
-                    None => ("未建立".to_string(), false),
+                    Some(e) => (format!("{}{}{}", tr("已建立（", "Active ("), e.serial, "）"), true),
+                    None => (tr("未建立", "Not active"), false),
                 }
             }
-            Err(e) => (format!("查询失败: {}", short(&e)), false),
+            Err(e) => (
+                format!("{}{}", tr("查询失败: ", "Query failed: "), short(&e)),
+                false,
+            ),
         };
 
         let port_ok = tcp_port_ok();
@@ -1776,12 +1966,21 @@ impl Controller {
         }
 
         let upstream_text = if !port_ok {
-            "不可用（本地端口未监听）".to_string()
+            tr(
+                "不可用（本地端口未监听）",
+                "Unavailable (local port not listening)",
+            )
         } else {
             match self.upstream_ok {
-                Some(true) => format!("可用（{}:{}）", HEALTH_HOST, HEALTH_PORT),
-                Some(false) => format!("不可用（{}:{} TLS 校验失败）", HEALTH_HOST, HEALTH_PORT),
-                None => "检测中".to_string(),
+                Some(true) => format!("{}（{}:{}）", tr("可用", "Available"), HEALTH_HOST, HEALTH_PORT),
+                Some(false) => format!(
+                    "{}（{}:{} TLS {}）",
+                    tr("不可用", "Unavailable"),
+                    HEALTH_HOST,
+                    HEALTH_PORT,
+                    tr("校验失败", "check failed")
+                ),
+                None => tr("检测中", "Checking"),
             }
         };
 
@@ -1789,40 +1988,74 @@ impl Controller {
         let (status_main, status_kind) = if self.enabled {
             if port_ok && self.upstream_ok == Some(true) {
                 (
-                    format!("● 已开启 · 代理链路正常（{}）", OUR_ADDR),
+                    format!(
+                        "{}（{}）",
+                        tr("● 已开启 · 代理链路正常", "● Enabled · proxy link healthy"),
+                        OUR_ADDR
+                    ),
                     1u8,
                 )
             } else if !port_ok {
-                ("● 已开启 · 本地转发异常，正在自动重建…".to_string(), 2u8)
+                (
+                    tr(
+                        "● 已开启 · 本地转发异常，正在自动重建…",
+                        "● Enabled · local forward issue, rebuilding automatically…",
+                    ),
+                    2u8,
+                )
             } else {
-                ("● 已开启 · 上游检测异常，正在自动恢复…".to_string(), 2u8)
+                (
+                    tr(
+                        "● 已开启 · 上游检测异常，正在自动恢复…",
+                        "● Enabled · upstream check failed, recovering automatically…",
+                    ),
+                    2u8,
+                )
             }
         } else if let Some(note) = &self.note {
             (format!("● {}", note), 2u8)
         } else if let Ok(cur) = read_proxy_state() {
             if cur.proxy_enable == Some(1) && cur.proxy_server.as_deref() == Some(OUR_ADDR) {
                 (
-                    "● 未开启（检测到残留系统代理 127.0.0.1:8080，请点“关闭代理并恢复”）".to_string(),
+                    tr(
+                        "● 未开启（检测到残留系统代理 127.0.0.1:8080，请点“关闭代理并恢复”）",
+                        "● Off (residual system proxy 127.0.0.1:8080 found; click “Disable & restore”)",
+                    ),
                     2u8,
                 )
             } else {
                 (
-                    format!("● 未开启 · Windows 系统代理: {}", sys_text),
+                    format!(
+                        "{} {}",
+                        tr("● 未开启 · Windows 系统代理:", "● Off · Windows system proxy:"),
+                        sys_text
+                    ),
                     0u8,
                 )
             }
         } else {
-            ("● 未开启".to_string(), 0u8)
+            (tr("● 未开启", "● Off"), 0u8)
         };
 
-        let detail = format!(
-            "ADB：{}    转发：{}    本地端口 127.0.0.1:8080：{}\n上游 TLS：{}    系统代理：{}",
-            device_text,
-            forward_text,
-            if port_ok { "可连接" } else { "不可连接" },
-            upstream_text,
-            sys_text
-        );
+        let detail = if is_en() {
+            format!(
+                "ADB: {}    Forward: {}    Local port 127.0.0.1:8080: {}\nUpstream TLS: {}    System proxy: {}",
+                device_text,
+                forward_text,
+                if port_ok { "reachable" } else { "unreachable" },
+                upstream_text,
+                sys_text
+            )
+        } else {
+            format!(
+                "ADB：{}    转发：{}    本地端口 127.0.0.1:8080：{}\n上游 TLS：{}    系统代理：{}",
+                device_text,
+                forward_text,
+                if port_ok { "可连接" } else { "不可连接" },
+                upstream_text,
+                sys_text
+            )
+        };
         let backup_path = self
             .last_backup
             .as_ref()

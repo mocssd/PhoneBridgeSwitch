@@ -47,6 +47,23 @@
    - 双击托盘图标或再次运行 `PhoneProxySwitch.exe` 可重新显示主窗口（单实例）；
    - 必须右键托盘图标选择 **「退出并恢复代理」** 才会真正退出，并在退出前恢复原系统代理。
 
+## 设置窗口（v1.1.0 新增）
+
+主界面点击 **「设置」** 打开设置窗口（打开期间主界面暂不可操作，关闭或保存后恢复）。设置保存在 `%LOCALAPPDATA%\PhoneProxySwitch\settings.ini`，只保存在本机、不会上传。
+
+- **本地账户**：设置本机登录用户名（默认 `admin`）和密码。密码使用随机 16 字节盐 + SHA-256 哈希保存，不保存明文；留空保存表示保持原密码不变；可点击“清除密码”（保存后生效）。**设置密码后，下次启动程序会先显示登录窗口，验证通过才进入主界面；当前已打开的程序不会立刻锁定。** 忘记密码时删除 `settings.ini` 即可恢复默认（用户名 `admin`、无密码）。
+- **语言与外观**：中文 / English、浅色 / 深色主题，点击 **「保存并应用」** 后立即生效（主界面、按钮、状态、日志文案、托盘提示随之切换；历史日志保留原文）。
+- **协议与法律声明**：可查看《用户许可协议》《隐私政策》《免责声明》《第三方开源许可》；均为中英双语，随当前语言显示。
+- 设置窗口为居中弹出的临时对话框（760×652，固定尺寸），关闭 × 或 **「关闭」** 返回主界面；未保存的修改不会生效。
+
+## 窗口与界面说明
+
+- 主窗口可自由调整大小、最大化和最小化，最小内容区域为 900×700（不会缩到挤坏布局；拖拽、双击标题栏、最大化按钮均可用）。
+- 主窗口启用了 `WS_CLIPCHILDREN` 和自绘背景重绘，窗口被其他程序遮挡、最小化恢复、从托盘重新唤起或“打开日志/打开备份”切回后，标题、地址、卡片标题等静态文字不会消失。
+- **「打开日志」**打开 `%LOCALAPPDATA%\PhoneProxySwitch\logs` 文件夹；**「打开备份」**打开最近一次备份文件夹。均通过 `explorer.exe /n,"<目录>"` 启动独立的新资源管理器窗口，不会复用已隐藏的“此电脑”窗口。
+- **「复制地址」**把 `http://127.0.0.1:8080` 写入剪贴板并写入运行日志。
+- 所有主要按钮（开启、关闭并恢复、重新检测、设置、复制地址、打开日志、打开备份）均有悬停、按下视觉反馈。
+
 ## 应急恢复脚本
 
 每次开启代理前的备份目录包含：
@@ -99,7 +116,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\restore.ps1
 
 ## 文件与构建
 
-- 源码：`PhoneProxySwitch/src/main.rs`（Win32 界面/托盘/进度窗口）、`PhoneProxySwitch/src/backend.rs`（备份、ADB、TLS 检测、控制器）
+- 源码：`PhoneProxySwitch/src/main.rs`（Win32 界面/托盘/进度/设置/登录/法律查看窗口、主题与重绘）、`PhoneProxySwitch/src/backend.rs`（备份、ADB、TLS 检测、控制器）、`PhoneProxySwitch/src/settings.rs`（设置 INI 持久化、密码哈希、国际化）、`PhoneProxySwitch/src/legal.rs`（中英双语法律文本）
 - 内置 ADB 素材：`PhoneProxySwitch/vendor/adb/adb.exe`、`AdbWinApi.dll`、`AdbWinUsbApi.dll`（编译时通过 `include_bytes!` 嵌入 exe）
 - 图标资源：`PhoneProxySwitch/assets/app-icon.ico`（多尺寸 16–256）
 - 资源脚本：`PhoneProxySwitch/app.rc`（应用图标 + 版本信息）
@@ -132,4 +149,5 @@ pwsh -File .\signing\sign.ps1
 - 收到真实样式的 TLS ServerHello 时必须判定成功；
 - TLS ClientHello 必须包含 SNI `mail.google.com`；
 - 网络备份必须生成全部预期文件且恢复脚本无未替换占位符；
-- 内置 ADB 三个文件均已嵌入。
+- 内置 ADB 三个文件均已嵌入；
+- SHA-256 已知向量与密码“设置—校验—错误密码拒绝”往返（`settings.rs`）。
