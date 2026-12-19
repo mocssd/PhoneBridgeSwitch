@@ -1,0 +1,21 @@
+[package]
+name = "phone_proxy_switch"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "PhoneProxySwitch"
+path = "src/main.rs"
+
+[dependencies]
+winapi = { version = "0.3.9", features = ["winuser", "wingdi", "libloaderapi", "winerror", "shellapi", "commctrl", "winbase"] }
+winreg = "0.52"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"
+
+[profile.dev]
+opt-level = 0

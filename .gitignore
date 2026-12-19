@@ -1,0 +1,10 @@
+# Rust build artifacts
+/target/
+
+# Local editor / OS files
+.idea/
+.vscode/
+*.log
+*.pid
+Thumbs.db
+desktop.ini

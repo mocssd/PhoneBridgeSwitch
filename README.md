@@ -1,0 +1,135 @@
+# PhoneProxySwitch（手机代理转发开关）
+
+一个 Windows 单文件小工具：自动检测手机 Every Proxy（经 USB / ADB 转发）的可用性，一键开启或关闭本机 HTTP 代理，并在异常时自动恢复系统代理，避免代理链路断掉后电脑“断网”。
+
+当前版本内置 `adb.exe` 与配套 DLL，运行时自动释放，无需在目标电脑上单独配置 ADB 环境；带自签名代码签名和嵌入式应用图标。
+
+## 界面显示的代理地址
+
+- 本地转发地址：`http://127.0.0.1:8080`
+- IP 地址：`127.0.0.1`
+- 端口：`8080`
+- 用户名 / 密码：留空
+- 转发路径：`本机 127.0.0.1:8080 → ADB/USB → 手机 Every Proxy 8080`
+
+其他软件（例如网易邮箱大师）需要手动走代理时，直接填写以上地址即可。
+
+## 使用前准备
+
+1. 手机打开 **Every Proxy → HTTP Proxy**，确认监听地址为 `0.0.0.0`、端口为 `8080`。
+2. 手机用 USB 线连接电脑，开启 **USB 调试**，并在手机上允许本机调试授权。
+3. 需要访问 Gmail / Google 时，手机上的 VPN 必须处于开启状态；Every Proxy 自己发起的出站连接会走手机 VPN。
+4. ADB 查找顺序：
+   - 优先使用程序内置的 ADB（首次运行自动解压到 `%LOCALAPPDATA%\PhoneProxySwitch\adb\37.0.3\`，包含 `adb.exe`、`AdbWinApi.dll`、`AdbWinUsbApi.dll`）；
+   - 内置 ADB 解压失败时，才回退查找程序同目录、`platform-tools\` 或 PATH 中的 `adb.exe`。
+
+## 操作说明
+
+1. 双击 `PhoneProxySwitch.exe`。
+2. 程序启动后会立即检测：
+   - ADB 设备是否连接；
+   - 是否已有 `tcp:8080 → tcp:8080` 转发；
+   - 本地端口 `127.0.0.1:8080` 是否可连接；
+   - 上游代理能否 `CONNECT mail.google.com:443` 并完成 TLS ServerHello 校验；
+   - 当前 Windows 系统代理状态。
+3. 点击 **「开启代理」** 后会弹出进度窗口，依次显示：
+   - **正在备份当前网络设置…**：把当前系统代理注册表值、`hosts` 文件、DNS/路由/WinHTTP 等网络配置快照备份到  
+     `%LOCALAPPDATA%\PhoneProxySwitch\backups\backup-YYYYMMDD-HHMMSS\`，同时生成可一键恢复的 `restore.cmd` / `restore.ps1`；
+   - **正在开启代理…**：检测 ADB 设备 → 建立 `adb forward tcp:8080 tcp:8080` → 验证上游 TLS 链路 → 通过后才写入 Windows 系统代理。
+   - 进度窗口会显示备份位置；备份成功后主界面“最近备份”也会显示该路径，并可点击 **「打开备份」**。
+4. 如果手机 Every Proxy 或 VPN 不可用，TLS 校验会失败，程序不会修改 Windows 系统代理，并清理 ADB 转发，避免电脑断网。
+5. 点击 **「关闭代理并恢复」**：
+   - 恢复开启前的原始 Windows 系统代理设置（含原 ProxyServer / ProxyOverride / PAC）；
+   - 移除 `tcp:8080` 的 ADB 转发；
+   - 清除 `state.cfg` 的接管标记。
+6. **后台托盘运行**：
+   - 点击窗口关闭按钮（X）默认只隐藏到系统托盘，代理保持运行，不会退出程序；
+   - 双击托盘图标或再次运行 `PhoneProxySwitch.exe` 可重新显示主窗口（单实例）；
+   - 必须右键托盘图标选择 **「退出并恢复代理」** 才会真正退出，并在退出前恢复原系统代理。
+
+## 应急恢复脚本
+
+每次开启代理前的备份目录包含：
+
+- `internet-settings.reg`：`HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings` 注册表导出；
+- `internet-settings-values.txt`：原始代理字段的可读记录；
+- `hosts.backup`：原系统 `hosts` 文件副本；
+- `network-config.txt`：`ipconfig /all`、`route print -4`、`netsh winhttp show proxy`、DNS 配置等快照；
+- `restore.ps1` / `restore.cmd`：应急恢复脚本及双击入口；
+- `README.txt`：备份说明；
+- `restore-log.txt`（运行恢复后生成）：恢复过程日志。
+
+恢复方法：双击 `restore.cmd`，或在备份目录运行：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\restore.ps1
+```
+
+脚本会先结束正在运行的 `PhoneProxySwitch` 进程，再恢复代理注册表、刷新 WinINET，并请求管理员权限恢复 `hosts`。如只需恢复系统代理，可加 `-SkipHosts -NoPause` 跳过 `hosts` 且不等待按键。
+
+## 自动检测与自动恢复逻辑
+
+- **开启前 TLS 验证**：先完成 ADB 转发，向代理发送 `CONNECT mail.google.com:443`，再发送 TLS ClientHello 并等待有效 TLS ServerHello；只有 `CONNECT 200` 但后续 TLS 被关闭/失败（如手机 VPN 未开）会判定为不可用，不会误判“链路正常”。
+- **运行时监控**：开启后周期性检测本地端口和 TLS 健康状态。
+- **自动重建转发**：发现 `127.0.0.1:8080` 不可连接时，自动尝试重新执行 `adb forward`。
+- **失败自动回退**：连续 2 次 TLS 健康检查失败时，自动关闭代理、恢复原系统代理并移除 ADB 转发，避免 Windows 因为代理指向失效端口而整体断网。
+- **退出自动恢复**：从托盘菜单“退出并恢复代理”退出时恢复原系统代理。
+- **异常退出恢复**：若程序被强制结束、断电或崩溃，下次打开时会读取 `%LOCALAPPDATA%\PhoneProxySwitch\state.cfg` 中的备份并自动恢复原系统代理。
+- **尊重手动修改**：运行中如果你手动关闭或修改了 Windows 系统代理，程序会停止自动接管、清理自己创建的 ADB 转发，不会覆盖你的手动设置。
+
+## 日志记录
+
+- 运行日志自动写入：`%LOCALAPPDATA%\PhoneProxySwitch\logs\phone-proxy-switch.log`
+- 日志包含启动信息、ADB 内置释放路径、备份路径、代理验证结果、错误信息；程序崩溃/panic 也会写入 `[PANIC]` 记录。
+- 日志超过 2 MB 自动轮转（`.log.1`、`.log.2`，保留最近两份历史）。
+- 主界面“运行日志”区域实时显示本次运行日志，可点击 **「打开日志」** 直接打开日志目录。
+
+## 网易邮箱大师单独设置代理
+
+在网易邮箱大师中：
+
+1. 左下角齿轮 → **代理设置**
+2. 选择 **HTTP代理**
+3. IP 地址填 `127.0.0.1`
+4. 端口填 `8080`
+5. 用户名和密码留空，保存
+6. 完全退出邮箱大师后重新打开，再添加/登录 Gmail
+
+这样不会使用全局 TUN，其他国内 App 不受影响。
+
+## 文件与构建
+
+- 源码：`PhoneProxySwitch/src/main.rs`（Win32 界面/托盘/进度窗口）、`PhoneProxySwitch/src/backend.rs`（备份、ADB、TLS 检测、控制器）
+- 内置 ADB 素材：`PhoneProxySwitch/vendor/adb/adb.exe`、`AdbWinApi.dll`、`AdbWinUsbApi.dll`（编译时通过 `include_bytes!` 嵌入 exe）
+- 图标资源：`PhoneProxySwitch/assets/app-icon.ico`（多尺寸 16–256）
+- 资源脚本：`PhoneProxySwitch/app.rc`（应用图标 + 版本信息）
+- 构建脚本：`PhoneProxySwitch/build.rs`（自动调用 Windows SDK `rc.exe` 编译并嵌入资源）
+- 配置：`PhoneProxySwitch/Cargo.toml`
+- 已编译并签名程序：`PhoneProxySwitch.exe`（Windows x64 GUI，带图标，单文件约 9.3 MB，含内置 ADB）
+- 代码签名证书：`signing/PhoneProxySwitch-CodeSigning.cer`（本机当前用户自签名证书，RSA 3072 / SHA-256，有效期至 2031-12-19）
+- 重新签名脚本：`signing/sign.ps1`
+- 状态与备份文件：`%LOCALAPPDATA%\PhoneProxySwitch\state.cfg`、`%LOCALAPPDATA%\PhoneProxySwitch\backups\`、`%LOCALAPPDATA%\PhoneProxySwitch\logs\`、`%LOCALAPPDATA%\PhoneProxySwitch\adb\37.0.3\`
+
+在本机 `PhoneProxySwitch` 目录重新编译：
+
+```powershell
+cargo test
+cargo build --release
+Copy-Item .\target\release\PhoneProxySwitch.exe .\PhoneProxySwitch.exe -Force
+pwsh -File .\signing\sign.ps1
+```
+
+- 构建需要 Windows SDK 的 `rc.exe`；`build.rs` 会自动在 `C:\Program Files (x86)\Windows Kits\10\bin\<版本>\x64\rc.exe` 或 `C:\Program Files (x86)\Windows Kits\10\bin\<版本>\x64\rc.exe` 中查找，也可用环境变量 `RC_EXE` 指定。
+- 签名证书为本机自签名证书，已加入当前用户的「受信任的根证书颁发机构」和「受信任的发布者」，仅在本机当前用户下显示为有效签名；**自签名不能保证在其他电脑或杀毒软件中避免 SmartScreen/误报**，正式分发需要购买 OV/EV 代码签名证书并做时间戳签名。
+- 重新编译会覆盖 exe 并移除旧签名，因此每次替换最终 exe 后需重新运行 `signing\sign.ps1`。
+
+## 单元测试
+
+`cargo test` 覆盖：
+
+- `CONNECT` 返回 `200` 后隧道被关闭（模拟 VPN 未开）时必须判定失败；
+- `CONNECT 502` 必须判定失败；
+- 收到真实样式的 TLS ServerHello 时必须判定成功；
+- TLS ClientHello 必须包含 SNI `mail.google.com`；
+- 网络备份必须生成全部预期文件且恢复脚本无未替换占位符；
+- 内置 ADB 三个文件均已嵌入。
