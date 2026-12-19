@@ -4,9 +4,9 @@ use winreg::RegKey;
 use winreg::enums::{HKEY_CURRENT_USER, KEY_READ};
 
 pub const DEFAULT_UPDATE_URL: &str =
-    "https://raw.githubusercontent.com/mocssd/PhoneProxySwitch/main/update.json";
+    "https://raw.githubusercontent.com/mocssd/PhoneBridgeSwitch/main/update.json";
 const MAX_MANIFEST_BYTES: usize = 512 * 1024;
-const ALLOWED_DOWNLOAD_PATH_PREFIX: &str = "/mocssd/phoneproxyswitch/";
+const ALLOWED_DOWNLOAD_PATH_PREFIX: &str = "/mocssd/phonebridgeswitch/";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateCheck {
@@ -511,7 +511,7 @@ fn system_http_proxy() -> Option<String> {
 }
 
 fn http_get_once(parsed: &ParsedUrl, proxy: Option<&str>) -> Result<String, String> {
-    let agent = wide(concat!("PhoneProxySwitch/", env!("CARGO_PKG_VERSION")));
+    let agent = wide(concat!("PhoneBridgeSwitch/", env!("CARGO_PKG_VERSION")));
     let proxy_w = proxy.map(|p| wide(&format!("http={p};https={p}")));
     let bypass_w = proxy.map(|_| wide("<local>"));
     let session = unsafe {
@@ -669,7 +669,7 @@ mod tests {
     use std::net::TcpListener;
 
     const REPO_ASSET: &str =
-        "https://github.com/mocssd/PhoneProxySwitch/releases/download/V1.3.0/PhoneProxySwitch.exe";
+        "https://github.com/mocssd/PhoneBridgeSwitch/releases/download/V1.4.0/PhoneBridgeSwitch.exe";
 
     #[test]
     fn version_compare_handles_v_prefix_and_lengths() {
@@ -684,7 +684,7 @@ mod tests {
     fn update_source_is_fixed_to_project_repository() {
         assert_eq!(
             DEFAULT_UPDATE_URL,
-            "https://raw.githubusercontent.com/mocssd/PhoneProxySwitch/main/update.json"
+            "https://raw.githubusercontent.com/mocssd/PhoneBridgeSwitch/main/update.json"
         );
         assert!(DEFAULT_UPDATE_URL.starts_with("https://"));
     }
@@ -693,34 +693,34 @@ mod tests {
     fn download_url_must_be_project_repository_https() {
         assert!(is_allowed_download_url(REPO_ASSET));
         assert!(is_allowed_download_url(
-            "https://github.com/mocssd/PhoneProxySwitch/raw/main/PhoneProxySwitch.exe"
+            "https://github.com/mocssd/PhoneBridgeSwitch/raw/main/PhoneBridgeSwitch.exe"
         ));
         assert!(!is_allowed_download_url(
-            "http://github.com/mocssd/PhoneProxySwitch/releases/download/V1.3.0/PhoneProxySwitch.exe"
+            "http://github.com/mocssd/PhoneBridgeSwitch/releases/download/V1.4.0/PhoneBridgeSwitch.exe"
         ));
         assert!(!is_allowed_download_url(
-            "https://github.com/other/PhoneProxySwitch/releases/download/V1.3.0/PhoneProxySwitch.exe"
+            "https://github.com/other/PhoneBridgeSwitch/releases/download/V1.4.0/PhoneBridgeSwitch.exe"
         ));
         assert!(!is_allowed_download_url(
-            "https://github.com/mocssd/PhoneProxySwitch.evil/releases/download/V1.3.0/PhoneProxySwitch.exe"
+            "https://github.com/mocssd/PhoneBridgeSwitch.evil/releases/download/V1.4.0/PhoneBridgeSwitch.exe"
         ));
         assert!(!is_allowed_download_url(
-            "https://evil.example/mocssd/PhoneProxySwitch/PhoneProxySwitch.exe"
+            "https://evil.example/mocssd/PhoneBridgeSwitch/PhoneBridgeSwitch.exe"
         ));
         assert!(!is_allowed_download_url(
-            "https://user@github.com/mocssd/PhoneProxySwitch/releases/download/V1.3.0/PhoneProxySwitch.exe"
+            "https://user@github.com/mocssd/PhoneBridgeSwitch/releases/download/V1.4.0/PhoneBridgeSwitch.exe"
         ));
         assert!(!is_allowed_download_url(
-            "https://github.com:444/mocssd/PhoneProxySwitch/releases/download/V1.3.0/PhoneProxySwitch.exe"
+            "https://github.com:444/mocssd/PhoneBridgeSwitch/releases/download/V1.4.0/PhoneBridgeSwitch.exe"
         ));
         assert!(!is_allowed_download_url(
-            "https://github.com/mocssd/PhoneProxySwitch/a%2f..%2f..%2fother/repo/PhoneProxySwitch.exe"
+            "https://github.com/mocssd/PhoneBridgeSwitch/a%2f..%2f..%2fother/repo/PhoneBridgeSwitch.exe"
         ));
         assert!(!is_allowed_download_url(
-            "https://github.com/mocssd/PhoneProxySwitch/%252e%252e/other/repo/PhoneProxySwitch.exe"
+            "https://github.com/mocssd/PhoneBridgeSwitch/%252e%252e/other/repo/PhoneBridgeSwitch.exe"
         ));
         assert!(!is_allowed_download_url(
-            "https://github.com/mocssd/PhoneProxySwitch/a\nb/PhoneProxySwitch.exe"
+            "https://github.com/mocssd/PhoneBridgeSwitch/a\nb/PhoneBridgeSwitch.exe"
         ));
     }
 

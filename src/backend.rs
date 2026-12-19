@@ -88,12 +88,12 @@ pub fn now_stamp() -> String {
 pub fn app_data_dir() -> PathBuf {
     if let Ok(local) = std::env::var("LOCALAPPDATA") {
         if !local.trim().is_empty() {
-            return PathBuf::from(local).join("PhoneProxySwitch");
+            return PathBuf::from(local).join("PhoneBridgeSwitch");
         }
     }
     std::env::current_exe()
         .ok()
-        .and_then(|p| p.parent().map(|d| d.join("PhoneProxySwitchData")))
+        .and_then(|p| p.parent().map(|d| d.join("PhoneBridgeSwitchData")))
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
@@ -102,7 +102,7 @@ pub fn logs_dir() -> PathBuf {
 }
 
 pub fn log_file_path() -> PathBuf {
-    logs_dir().join("phone-proxy-switch.log")
+    logs_dir().join("phone-bridge-switch.log")
 }
 
 pub fn backups_root() -> PathBuf {
@@ -209,7 +209,7 @@ pub fn init_file_logging() {
     file_log(
         "INFO",
         &format!(
-            "===== PhoneProxySwitch v{} 启动 | exe={} | 日志={} =====",
+            "===== PhoneBridgeSwitch v{} 启动 | exe={} | 日志={} =====",
             env!("CARGO_PKG_VERSION"),
             exe,
             log_file_path().display()
@@ -618,13 +618,13 @@ function Write-Log {
 }
 
 if (-not $HostsOnly) {
-    Write-Log '开始执行 PhoneProxySwitch 应急恢复脚本…'
-    Get-Process -Name 'PhoneProxySwitch' -ErrorAction SilentlyContinue | ForEach-Object {
+    Write-Log '开始执行 PhoneBridgeSwitch 应急恢复脚本…'
+    Get-Process -Name 'PhoneBridgeSwitch' -ErrorAction SilentlyContinue | ForEach-Object {
         try {
             Stop-Process -Id $_.Id -Force -ErrorAction Stop
-            Write-Log ('已结束正在运行的 PhoneProxySwitch 进程 (PID {0})' -f $_.Id)
+            Write-Log ('已结束正在运行的 PhoneBridgeSwitch 进程 (PID {0})' -f $_.Id)
         } catch {
-            Write-Log ('结束 PhoneProxySwitch 进程失败: {0}' -f $_.Exception.Message)
+            Write-Log ('结束 PhoneBridgeSwitch 进程失败: {0}' -f $_.Exception.Message)
         }
     }
 
@@ -648,7 +648,7 @@ if (-not $HostsOnly) {
     $refreshCode = @'
 using System;
 using System.Runtime.InteropServices;
-public static class PhoneProxySwitchRefresh {
+public static class PhoneBridgeSwitchRefresh {
     [DllImport("wininet.dll", SetLastError = true)]
     public static extern bool InternetSetOption(IntPtr hInternet, int dwOption, IntPtr lpBuffer, int dwBufferLength);
     public static void Refresh() {
@@ -659,16 +659,16 @@ public static class PhoneProxySwitchRefresh {
 '@
     try {
         Add-Type -TypeDefinition $refreshCode -ErrorAction Stop
-        [PhoneProxySwitchRefresh]::Refresh()
+        [PhoneBridgeSwitchRefresh]::Refresh()
         Write-Log '已通知 Windows 刷新代理设置。'
     } catch {
         Write-Log ('刷新 WinINET 设置失败（通常不影响注册表恢复）: {0}' -f $_.Exception.Message)
     }
 
-    $stateFile = Join-Path $env:LOCALAPPDATA 'PhoneProxySwitch\state.cfg'
+    $stateFile = Join-Path $env:LOCALAPPDATA 'PhoneBridgeSwitch\state.cfg'
     if (Test-Path $stateFile) {
         Remove-Item -Path $stateFile -Force -ErrorAction SilentlyContinue
-        Write-Log '已清理 PhoneProxySwitch 状态文件，防止下次启动再次自动接管。'
+        Write-Log '已清理 PhoneBridgeSwitch 状态文件，防止下次启动再次自动接管。'
     }
 }
 
@@ -723,7 +723,7 @@ fn restore_cmd() -> &'static str {
 
 fn backup_readme(created: &str, proxy: &ProxyBackup, hosts_backed_up: bool) -> String {
     format!(
-        "PhoneProxySwitch 网络设置备份\n\
+        "PhoneBridgeSwitch 网络设置备份\n\
          ============================\n\
          备份时间: {created}\n\
          备份目录: 本文件所在目录\n\n\
@@ -741,7 +741,7 @@ fn backup_readme(created: &str, proxy: &ProxyBackup, hosts_backed_up: bool) -> S
          - restore.ps1                  一键恢复脚本（PowerShell）\n\
          - restore.cmd                  双击即可运行的恢复入口\n\n\
          应急恢复方法:\n\
-         1. 双击 restore.cmd；脚本会先停止 PhoneProxySwitch 进程。\n\
+         1. 双击 restore.cmd；脚本会先停止 PhoneBridgeSwitch 进程。\n\
          2. 脚本会恢复系统代理注册表设置，并请求管理员权限恢复 hosts。\n\
          3. 如果只需要恢复系统代理，可运行:\n\
             powershell -NoProfile -ExecutionPolicy Bypass -File .\\restore.ps1 -SkipHosts -NoPause\n\n\
@@ -858,7 +858,7 @@ pub fn create_network_backup_in(root: &Path) -> Result<NetworkBackupInfo, String
 
     // Network configuration snapshot (read-only commands).
     let mut net = String::new();
-    net.push_str(&format!("PhoneProxySwitch network config snapshot\ncreated_at={created}\n"));
+    net.push_str(&format!("PhoneBridgeSwitch network config snapshot\ncreated_at={created}\n"));
     for var in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy"] {
         let v = std::env::var(var).unwrap_or_else(|_| "<未设置>".to_string());
         net.push_str(&format!("env {var}={v}\n"));

@@ -64,14 +64,14 @@ use winapi::um::winuser::{
     MINMAXINFO,
 };
 
-const CLASS_NAME: &str = "PhoneProxySwitchWnd";
-const PANEL_CLASS: &str = "PhoneProxySwitchPanel";
-const BUTTON_CLASS: &str = "PhoneProxySwitchButton";
-const PROGRESS_CLASS: &str = "PhoneProxySwitchProgressWnd";
-const BAR_CLASS: &str = "PhoneProxySwitchBar";
-const SETTINGS_CLASS: &str = "PhoneProxySwitchSettingsWnd";
-const LEGAL_CLASS: &str = "PhoneProxySwitchLegalWnd";
-const LOGIN_CLASS: &str = "PhoneProxySwitchLoginWnd";
+const CLASS_NAME: &str = "PhoneBridgeSwitchWnd";
+const PANEL_CLASS: &str = "PhoneBridgeSwitchPanel";
+const BUTTON_CLASS: &str = "PhoneBridgeSwitchButton";
+const PROGRESS_CLASS: &str = "PhoneBridgeSwitchProgressWnd";
+const BAR_CLASS: &str = "PhoneBridgeSwitchBar";
+const SETTINGS_CLASS: &str = "PhoneBridgeSwitchSettingsWnd";
+const LEGAL_CLASS: &str = "PhoneBridgeSwitchLegalWnd";
+const LOGIN_CLASS: &str = "PhoneBridgeSwitchLoginWnd";
 const APP_ICON_ID: usize = 1;
 const TIMER_ID: usize = 1;
 const WM_TRAY: UINT = WM_APP + 1;
@@ -1363,8 +1363,8 @@ unsafe fn base_nid(hwnd: HWND) -> NOTIFYICONDATAW {
 
 unsafe fn tray_tip_text() -> &'static str {
     trs(
-        "PhoneProxySwitch · 手机代理转发开关",
-        "PhoneProxySwitch · Phone proxy switch",
+        "PhoneBridgeSwitch · 手机桥接转发开关",
+        "PhoneBridgeSwitch · Phone bridge switch",
     )
 }
 
@@ -1462,7 +1462,7 @@ unsafe fn hide_to_tray(hwnd: HWND) {
             ),
         );
         if !rt.close_balloon_shown.swap(true, Ordering::SeqCst) {
-            let title = tr("PhoneProxySwitch 仍在后台运行", "PhoneProxySwitch is still running");
+            let title = tr("PhoneBridgeSwitch 仍在后台运行", "PhoneBridgeSwitch is still running");
             let body = tr(
                 "代理保持开启。右键托盘图标选择“退出并恢复代理”可完全退出。",
                 "The proxy stays on. Right-click the tray icon and choose “Exit and restore proxy” to quit completely.",
@@ -2019,7 +2019,7 @@ unsafe fn build_main_controls(hwnd: HWND, hinstance: HINSTANCE) -> Controls {
     let hdr_title = create_label(
         hwnd,
         hinstance,
-        trs("手机代理转发开关", "Phone Proxy Switch"),
+        trs("手机桥接转发开关", "Phone Bridge Switch"),
         112,
         30,
         520,
@@ -2032,7 +2032,7 @@ unsafe fn build_main_controls(hwnd: HWND, hinstance: HINSTANCE) -> Controls {
         hwnd,
         hinstance,
         trs(
-            "PhoneProxySwitch · USB / ADB 一键代理 · 自动检测 · 自动恢复 · 后台托盘运行",
+            "PhoneBridgeSwitch · USB / ADB 一键代理 · 自动检测 · 自动恢复 · 后台托盘运行",
             "USB / ADB proxy · auto-detect · auto-recover · tray background",
         ),
         114,
@@ -2272,8 +2272,8 @@ unsafe fn build_main_controls(hwnd: HWND, hinstance: HINSTANCE) -> Controls {
         hwnd,
         hinstance,
         trs(
-            "自动写入 logs\\phone-proxy-switch.log",
-            "Auto-written to logs\\phone-proxy-switch.log",
+            "自动写入 logs\\phone-bridge-switch.log",
+            "Auto-written to logs\\phone-bridge-switch.log",
         ),
         460,
         536,
@@ -2400,8 +2400,8 @@ unsafe fn rebuild_main_ui(rt: &Runtime, hinstance: HINSTANCE) {
     }
     rt.last_log_version.store(u64::MAX, Ordering::Relaxed);
     let title = tr(
-        "手机代理转发开关 · PhoneProxySwitch",
-        "Phone Proxy Switch · PhoneProxySwitch",
+        "手机桥接转发开关 · PhoneBridgeSwitch",
+        "Phone Bridge Switch · PhoneBridgeSwitch",
     );
     let title_w = wide(&title);
     SetWindowTextW(main, title_w.as_ptr());
@@ -2909,8 +2909,8 @@ unsafe fn build_settings_controls(hwnd: HWND, hinstance: HINSTANCE, cur: &AppSet
         hwnd,
         hinstance,
         trs(
-            "更新源：GitHub 仓库 mocssd/PhoneProxySwitch（固定）",
-            "Update source: GitHub repo mocssd/PhoneProxySwitch (fixed)",
+            "更新源：GitHub 仓库 mocssd/PhoneBridgeSwitch（固定）",
+            "Update source: GitHub repo mocssd/PhoneBridgeSwitch (fixed)",
         ),
         48,
         618,
@@ -3076,7 +3076,7 @@ unsafe fn open_settings_window(main_hwnd: HWND) {
     DRAFT_CLEAR_PW.store(false, Ordering::SeqCst);
 
     let hinstance = GetModuleHandleW(std::ptr::null()) as HINSTANCE;
-    let title = tr("设置 · PhoneProxySwitch", "Settings · PhoneProxySwitch");
+    let title = tr("设置 · PhoneBridgeSwitch", "Settings · PhoneBridgeSwitch");
     let hwnd = create_dialog_window(
         SETTINGS_CLASS,
         &title,
@@ -3403,7 +3403,7 @@ unsafe fn open_legal_window(owner: HWND, kind: u8, hinstance: HINSTANCE) {
         DestroyWindow(existing as HWND);
     }
     LEGAL_KIND.store(kind as u32, Ordering::SeqCst);
-    let title = format!("{} · PhoneProxySwitch", legal_title(kind));
+    let title = format!("{} · PhoneBridgeSwitch", legal_title(kind));
     let hwnd = create_dialog_window(LEGAL_CLASS, &title, 760, 600, owner, hinstance, true);
     if hwnd.is_null() {
         return;
@@ -3505,7 +3505,7 @@ unsafe extern "system" fn legal_proc(
 
 unsafe fn open_login_window(hinstance: HINSTANCE) -> Option<HWND> {
     let cur = current_settings();
-    let title = tr("PhoneProxySwitch · 登录", "PhoneProxySwitch · Sign in");
+    let title = tr("PhoneBridgeSwitch · 登录", "PhoneBridgeSwitch · Sign in");
     let hwnd = create_dialog_window(LOGIN_CLASS, &title, 440, 340, std::ptr::null_mut(), hinstance, true);
     if hwnd.is_null() {
         return None;
@@ -3527,8 +3527,8 @@ unsafe fn open_login_window(hinstance: HINSTANCE) -> Option<HWND> {
         hwnd,
         hinstance,
         trs(
-            "输入用户名和密码以解锁 PhoneProxySwitch。",
-            "Enter your username and password to unlock PhoneProxySwitch.",
+            "输入用户名和密码以解锁 PhoneBridgeSwitch。",
+            "Enter your username and password to unlock PhoneBridgeSwitch.",
         ),
         32,
         66,
@@ -3951,8 +3951,8 @@ fn main() {
     let win_y = ((sh - win_h) / 2).max(0);
 
     let title = tr(
-        "手机代理转发开关 · PhoneProxySwitch",
-        "Phone Proxy Switch · PhoneProxySwitch",
+        "手机桥接转发开关 · PhoneBridgeSwitch",
+        "Phone Bridge Switch · PhoneBridgeSwitch",
     );
     let title_w = wide(&title);
     let create_style = if locked { style } else { style | WS_VISIBLE };
@@ -3985,14 +3985,14 @@ fn main() {
             if let Ok(mut s) = shared.lock() {
                 s.log = if is_en() {
                     format!(
-                        "[{}] Started PhoneProxySwitch v{}; log file: {}\n",
+                        "[{}] Started PhoneBridgeSwitch v{}; log file: {}\n",
                         now_hms(),
                         env!("CARGO_PKG_VERSION"),
                         log_file_path().display()
                     )
                 } else {
                     format!(
-                        "[{}] 启动 PhoneProxySwitch v{}；日志文件：{}\n",
+                        "[{}] 启动 PhoneBridgeSwitch v{}；日志文件：{}\n",
                         now_hms(),
                         env!("CARGO_PKG_VERSION"),
                         log_file_path().display()

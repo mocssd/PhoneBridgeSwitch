@@ -216,7 +216,7 @@ pub fn load_settings_file() -> AppSettings {
 
 fn render_settings_text(s: &AppSettings) -> String {
     let mut body = String::new();
-    body.push_str("# PhoneProxySwitch local settings (never uploaded)\n");
+    body.push_str("# PhoneBridgeSwitch local settings (never uploaded)\n");
     body.push_str("version=1\n");
     body.push_str(&format!(
         "language={}\n",

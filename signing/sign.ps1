@@ -1,6 +1,6 @@
 param(
-    [string]$Exe = (Join-Path $PSScriptRoot '..\PhoneProxySwitch.exe'),
-    [string]$Thumbprint = 'A615B32C42D784EAE3CA636461E8625FA37B837C',
+    [string]$Exe = (Join-Path $PSScriptRoot '..\PhoneBridgeSwitch.exe'),
+    [string]$Thumbprint = 'E9B5DD77C946EB9BE16B88EA73C2A2475F112E4D',
     [string]$SignTool = ''
 )
 
@@ -62,7 +62,7 @@ if (-not $resolvedSignTool) {
     throw '未找到 signtool.exe。请安装 Windows SDK、设置环境变量 SIGNTOOL_EXE，或通过 -SignTool 指定完整路径。'
 }
 
-& $resolvedSignTool sign /fd SHA256 /sha1 $Thumbprint /d 'PhoneProxySwitch' /du 'https://phoneproxyswitch.local' $exePath
+& $resolvedSignTool sign /fd SHA256 /sha1 $Thumbprint /d 'PhoneBridgeSwitch' /du 'https://phonebridgeswitch.local' $exePath
 if ($LASTEXITCODE -ne 0) {
     throw "signtool 签名失败，退出码 $LASTEXITCODE"
 }

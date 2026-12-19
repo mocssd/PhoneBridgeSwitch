@@ -3,8 +3,8 @@
 1 ICON "assets/app-icon.ico"
 
 1 VERSIONINFO
-FILEVERSION 1,3,0,0
-PRODUCTVERSION 1,3,0,0
+FILEVERSION 1,4,0,0
+PRODUCTVERSION 1,4,0,0
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS 0x40004L
@@ -15,14 +15,14 @@ BEGIN
     BEGIN
         BLOCK "080404b0"
         BEGIN
-            VALUE "CompanyName", "PhoneProxySwitch"
-            VALUE "FileDescription", "手机代理转发开关（USB / ADB）"
-            VALUE "FileVersion", "1.3.0.0"
-            VALUE "InternalName", "PhoneProxySwitch"
+            VALUE "CompanyName", "PhoneBridgeSwitch"
+            VALUE "FileDescription", "手机桥接转发开关（USB / ADB）"
+            VALUE "FileVersion", "1.4.0.0"
+            VALUE "InternalName", "PhoneBridgeSwitch"
             VALUE "LegalCopyright", "Copyright (C) 2026"
-            VALUE "OriginalFilename", "PhoneProxySwitch.exe"
-            VALUE "ProductName", "PhoneProxySwitch"
-            VALUE "ProductVersion", "1.3.0"
+            VALUE "OriginalFilename", "PhoneBridgeSwitch.exe"
+            VALUE "ProductName", "PhoneBridgeSwitch"
+            VALUE "ProductVersion", "1.4.0"
         END
     END
     BLOCK "VarFileInfo"
