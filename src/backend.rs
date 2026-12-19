@@ -11,7 +11,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use winreg::RegKey;
 use winreg::enums::*;
 
-use crate::settings::{is_en, tr};
+use crate::settings::{current_settings, is_en, tr};
 
 pub const OUR_ADDR: &str = "127.0.0.1:8080";
 pub const BYPASS: &str = "<local>;127.0.0.1;localhost;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;192.168.*";
@@ -109,20 +109,80 @@ pub fn backups_root() -> PathBuf {
     app_data_dir().join("backups")
 }
 
-fn rotate_logs_if_needed(path: &Path) {
+fn log_archive_path(path: &Path, index: u32) -> PathBuf {
+    let mut os = path.as_os_str().to_os_string();
+    os.push(format!(".{}", index));
+    PathBuf::from(os)
+}
+
+/// Delete log archive files whose numeric suffix is beyond the configured
+/// limit. `keep` counts the active log too, so archive indexes must be
+/// `<= keep - 1`. Returns the removed paths.
+fn prune_log_archives_in(dir: &Path, keep: u32) -> Vec<PathBuf> {
+    let keep = keep.max(1);
+    let max_archive = keep.saturating_sub(1);
+    let active_name = log_file_path();
+    let Some(base_name) = active_name.file_name().and_then(|n| n.to_str()) else {
+        return Vec::new();
+    };
+    let prefix = format!("{}.", base_name);
+    let mut removed = Vec::new();
+    let Ok(entries) = fs::read_dir(dir) else {
+        return removed;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let Some(suffix) = name.strip_prefix(&prefix) else {
+            continue;
+        };
+        let Ok(index) = suffix.parse::<u32>() else {
+            continue;
+        };
+        if index > max_archive && path.is_file() && fs::remove_file(&path).is_ok() {
+            removed.push(path);
+        }
+    }
+    removed.sort();
+    removed
+}
+
+pub fn prune_logs_to_limit(keep: u32) -> Vec<PathBuf> {
+    prune_log_archives_in(&logs_dir(), keep)
+}
+
+fn rotate_logs_if_needed(path: &Path, keep: u32) {
     let too_big = fs::metadata(path)
         .map(|m| m.len() > LOG_MAX_BYTES)
         .unwrap_or(false);
     if !too_big {
         return;
     }
-    let old2 = path.with_extension("log.2");
-    let old1 = path.with_extension("log.1");
-    let _ = fs::remove_file(&old2);
-    if old1.exists() {
-        let _ = fs::rename(&old1, &old2);
+    let keep = keep.max(1);
+    // First drop any archives left over from a previously larger limit.
+    if let Some(dir) = path.parent() {
+        let _ = prune_log_archives_in(dir, keep);
     }
-    let _ = fs::rename(path, &old1);
+    if keep == 1 {
+        // Only one log file is allowed: reset the active file in place.
+        let _ = OpenOptions::new().write(true).truncate(true).open(path);
+        return;
+    }
+    let max_archive = keep - 1;
+    let _ = fs::remove_file(log_archive_path(path, max_archive));
+    for idx in (1..max_archive).rev() {
+        let src = log_archive_path(path, idx);
+        if src.exists() {
+            let _ = fs::rename(&src, log_archive_path(path, idx + 1));
+        }
+    }
+    if path.exists() {
+        if fs::rename(path, log_archive_path(path, 1)).is_err() {
+            let _ = OpenOptions::new().write(true).truncate(true).open(path);
+        }
+    }
 }
 
 /// Append a line to the persistent log file. Never panics and never fails the caller.
@@ -133,7 +193,8 @@ pub fn file_log(level: &str, msg: &str) {
     let dir = logs_dir();
     let _ = fs::create_dir_all(&dir);
     let path = log_file_path();
-    rotate_logs_if_needed(&path);
+    let keep = current_settings().log_keep;
+    rotate_logs_if_needed(&path, keep);
     if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&path) {
         let _ = writeln!(f, "[{}] [{}] {}", now_full(), level, msg);
         let _ = f.flush();
@@ -449,6 +510,51 @@ pub struct NetworkBackupInfo {
     pub proxy: ProxyBackup,
     pub hosts_backed_up: bool,
     pub warnings: Vec<String>,
+    /// Names of oldest backups removed because the configured limit was exceeded.
+    pub pruned: Vec<String>,
+}
+
+#[derive(Default)]
+pub struct BackupPruneReport {
+    pub removed: Vec<String>,
+    pub errors: Vec<String>,
+}
+
+/// Keep the newest `keep` `backup-*` folders under `root` and delete the rest,
+/// oldest first. Non-backup files and folders are never touched.
+pub fn prune_backups_in(root: &Path, keep: usize) -> BackupPruneReport {
+    let mut report = BackupPruneReport::default();
+    let keep = keep.max(1);
+    let Ok(entries) = fs::read_dir(root) else {
+        return report;
+    };
+    let mut dirs: Vec<(String, PathBuf)> = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let is_real_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+        if !is_real_dir {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()).map(|s| s.to_string()) else {
+            continue;
+        };
+        if name.starts_with("backup-") {
+            dirs.push((name, path));
+        }
+    }
+    dirs.sort_by(|a, b| a.0.cmp(&b.0));
+    let remove_count = dirs.len().saturating_sub(keep);
+    for (name, path) in dirs.into_iter().take(remove_count) {
+        match fs::remove_dir_all(&path) {
+            Ok(()) => report.removed.push(name),
+            Err(e) => report.errors.push(format!("{}: {}", name, e)),
+        }
+    }
+    report
+}
+
+pub fn prune_backups(keep: u32) -> BackupPruneReport {
+    prune_backups_in(&backups_root(), keep as usize)
 }
 
 fn hidden_command(program: &str, args: &[&str]) -> Result<(bool, String), String> {
@@ -798,11 +904,24 @@ pub fn create_network_backup_in(root: &Path) -> Result<NetworkBackupInfo, String
         proxy,
         hosts_backed_up,
         warnings,
+        pruned: Vec::new(),
     })
 }
 
 pub fn create_network_backup() -> Result<NetworkBackupInfo, String> {
-    create_network_backup_in(&backups_root())
+    let root = backups_root();
+    let mut info = create_network_backup_in(&root)?;
+    let keep = current_settings().backup_keep;
+    let report = prune_backups_in(&root, keep as usize);
+    info.pruned = report.removed;
+    for e in report.errors {
+        info.warnings.push(format!(
+            "{}: {}",
+            tr("清理旧备份失败", "Failed to prune old backups"),
+            e
+        ));
+    }
+    Ok(info)
 }
 
 // ---------------------------------------------------------------------------
@@ -1495,6 +1614,16 @@ impl Controller {
         };
         for w in &backup_info.warnings {
             self.log(&format!("{}: {}", tr("备份提醒", "Backup warning"), w));
+        }
+        for old in &backup_info.pruned {
+            self.log(&format!(
+                "{}: {}",
+                tr(
+                    "备份数量超过上限，已删除最旧备份",
+                    "Backup limit exceeded; removed oldest backup"
+                ),
+                old
+            ));
         }
         let backup_dir = backup_info.dir.display().to_string();
         self.last_backup = Some(backup_info.dir.clone());
@@ -2207,5 +2336,59 @@ mod tests {
         assert!(BUNDLED_ADB_EXE.len() > 8_000_000);
         assert!(BUNDLED_ADB_WIN_API.len() > 50_000);
         assert!(BUNDLED_ADB_WIN_USB.len() > 50_000);
+    }
+
+    #[test]
+    fn backup_prune_keeps_newest_and_deletes_oldest() {
+        let root = std::env::temp_dir().join(format!("pps-prune-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        for name in [
+            "backup-20260101-010101",
+            "backup-20260102-010101",
+            "backup-20260103-010101",
+            "backup-20260104-010101",
+        ] {
+            fs::create_dir_all(root.join(name)).unwrap();
+        }
+        fs::create_dir_all(root.join("not-a-backup")).unwrap();
+        fs::write(root.join("keep-me.txt"), b"x").unwrap();
+        let report = prune_backups_in(&root, 2);
+        assert_eq!(
+            report.removed,
+            vec!["backup-20260101-010101", "backup-20260102-010101"]
+        );
+        assert!(root.join("backup-20260103-010101").is_dir());
+        assert!(root.join("backup-20260104-010101").is_dir());
+        assert!(root.join("not-a-backup").is_dir());
+        assert!(root.join("keep-me.txt").is_file());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn log_archive_prune_respects_limit() {
+        let base = std::env::temp_dir().join(format!("pps-log-prune-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let name = log_file_path()
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap()
+            .to_string();
+        let active = base.join(&name);
+        for idx in 1..=5 {
+            let _ = fs::write(log_archive_path(&active, idx), b"archive");
+        }
+        fs::write(base.join("unrelated.log.1"), b"x").unwrap();
+        let removed = prune_log_archives_in(&base, 3);
+        assert_eq!(removed.len(), 3);
+        assert!(log_archive_path(&active, 1).exists());
+        assert!(log_archive_path(&active, 2).exists());
+        assert!(!log_archive_path(&active, 3).exists());
+        assert!(!log_archive_path(&active, 5).exists());
+        let _ = prune_log_archives_in(&base, 1);
+        assert!(!log_archive_path(&active, 1).exists());
+        assert!(base.join("unrelated.log.1").exists());
+        let _ = fs::remove_dir_all(&base);
     }
 }

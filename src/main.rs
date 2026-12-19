@@ -3,12 +3,14 @@
 mod backend;
 mod legal;
 mod settings;
+mod update;
 
 use backend::*;
 use legal::{legal_text, legal_title};
 use settings::{
-    apply_settings, clear_password, current_settings, has_password, init_settings, is_en, set_password,
-    theme_mode, tr, trs, verify_login, AppSettings, Lang, ThemeMode,
+    apply_settings, clear_password, current_settings, has_password,
+    init_settings, is_en, set_password, theme_mode, tr, trs, verify_login, AppSettings, Lang, ThemeMode,
+    BACKUP_KEEP_MAX, BACKUP_KEEP_MIN, LOG_KEEP_MAX, LOG_KEEP_MIN, UPDATE_URL_MAX,
 };
 
 use winapi::ctypes::c_void;
@@ -25,7 +27,7 @@ use winapi::shared::minwindef::{DWORD, HINSTANCE, LPARAM, LRESULT, UINT, WPARAM}
 use winapi::shared::windef::{HBRUSH, HCURSOR, HDC, HFONT, HICON, HMENU, HWND, POINT, RECT};
 use winapi::um::libloaderapi::GetModuleHandleW;
 use winapi::um::shellapi::{
-    Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIM_ADD,
+    Shell_NotifyIconW, ShellExecuteW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIM_ADD,
     NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
 };
 use winapi::um::winbase::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
@@ -49,9 +51,10 @@ use winapi::um::winuser::{
     WindowFromDC, WNDCLASSEXW, CF_UNICODETEXT, CS_HREDRAW, CS_VREDRAW, DT_CENTER, DT_NOPREFIX,
     DT_SINGLELINE, DT_VCENTER, EM_SCROLLCARET, EM_SETSEL, ES_AUTOHSCROLL, ES_AUTOVSCROLL,
     ES_MULTILINE, ES_PASSWORD, ES_READONLY, HTCLIENT, IDC_ARROW, IDC_HAND, IDI_APPLICATION,
-    MB_ICONERROR, MB_OK, MF_STRING, RDW_ALLCHILDREN, RDW_ERASE, RDW_INVALIDATE, RDW_UPDATENOW,
+    MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_YESNO, IDYES, MF_STRING,
+    RDW_ALLCHILDREN, RDW_ERASE, RDW_INVALIDATE, RDW_UPDATENOW,
     SM_CXSCREEN, SM_CYSCREEN, SS_LEFT, SS_NOPREFIX, SS_RIGHT, SWP_NOZORDER, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_SHOWWINDOW, SW_HIDE, SW_RESTORE, SW_SHOW, TME_LEAVE, TPM_BOTTOMALIGN, TPM_LEFTALIGN,
+    SWP_SHOWWINDOW, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNORMAL, TME_LEAVE, TPM_BOTTOMALIGN, TPM_LEFTALIGN,
     TPM_RIGHTBUTTON, TRACKMOUSEEVENT, VK_SPACE, WM_ACTIVATE, WM_APP, WM_CAPTURECHANGED, WM_CLOSE,
     WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_ENABLE, WM_ERASEBKGND, WM_GETMINMAXINFO,
     WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE, WM_MOUSEMOVE, WM_NULL, WM_PAINT,
@@ -72,6 +75,7 @@ const LOGIN_CLASS: &str = "PhoneProxySwitchLoginWnd";
 const APP_ICON_ID: usize = 1;
 const TIMER_ID: usize = 1;
 const WM_TRAY: UINT = WM_APP + 1;
+const WM_UPDATE_RESULT: UINT = WM_APP + 2;
 const EM_SETCUEBANNER: UINT = 0x1501;
 
 // Button / action IDs
@@ -82,6 +86,7 @@ const ID_OPEN_LOGS: usize = 104;
 const ID_OPEN_BACKUP: usize = 105;
 const ID_COPY_ADDR: usize = 106;
 const ID_SETTINGS: usize = 107;
+const ID_CHECK_UPDATE: usize = 108;
 const ID_TRAY_SHOW: usize = 201;
 const ID_TRAY_EXIT: usize = 202;
 const ID_PROG_CLOSE: usize = 203;
@@ -101,6 +106,10 @@ const ID_SET_DOC_THIRDPARTY: usize = 410;
 const ID_SET_CLEAR_PW: usize = 411;
 const ID_SET_SAVE: usize = 412;
 const ID_SET_CLOSE: usize = 413;
+const ID_SET_LOG_KEEP: usize = 414;
+const ID_SET_BACKUP_KEEP: usize = 415;
+const ID_SET_UPDATE_URL: usize = 416;
+const ID_SET_CHECK_UPDATE: usize = 417;
 const ID_LEGAL_CLOSE: usize = 420;
 const ID_LOGIN_USER: usize = 430;
 const ID_LOGIN_PW: usize = 431;
@@ -135,10 +144,18 @@ const ID_SET_USER_LABEL: usize = 512;
 const ID_SET_USER_NOTE: usize = 513;
 const ID_SET_PW_LABEL: usize = 514;
 const ID_SET_PW2_LABEL: usize = 515;
+const ID_SET_STORE_TITLE: usize = 516;
+const ID_SET_STORE_DESC: usize = 517;
+const ID_SET_LOG_LABEL: usize = 518;
+const ID_SET_BACKUP_LABEL: usize = 519;
 const ID_SET_APP_TITLE: usize = 520;
 const ID_SET_APP_LANG_LABEL: usize = 521;
 const ID_SET_APP_THEME_LABEL: usize = 522;
 const ID_SET_APP_NOTE: usize = 523;
+const ID_SET_URL_LABEL: usize = 524;
+const ID_SET_UPDATE_STATUS: usize = 525;
+const ID_SET_LOG_HINT: usize = 526;
+const ID_SET_BACKUP_HINT: usize = 527;
 const ID_SET_LEGAL_TITLE: usize = 530;
 const ID_SET_LEGAL_DESC: usize = 531;
 const ID_LEGAL_TITLE: usize = 540;
@@ -287,6 +304,7 @@ static LOGIN_HWND: AtomicIsize = AtomicIsize::new(0);
 static DRAFT_LANG: AtomicU8 = AtomicU8::new(0);
 static DRAFT_THEME: AtomicU8 = AtomicU8::new(0);
 static DRAFT_CLEAR_PW: AtomicBool = AtomicBool::new(false);
+static UPDATE_CHECKING: AtomicBool = AtomicBool::new(false);
 
 fn theme() -> &'static Theme {
     THEME.get().expect("theme not initialized")
@@ -986,6 +1004,7 @@ struct Controls {
     status_title: isize,
     btn_logs: isize,
     btn_backup: isize,
+    btn_update: isize,
     status_main: isize,
     detail: isize,
     backup_line: isize,
@@ -1057,8 +1076,10 @@ unsafe fn layout_main_controls(hwnd: HWND, c: &Controls) {
     move_child(c.status_title, 44, 358, 200, 22);
     let backup_btn_x = right_edge - 20 - 92;
     let logs_btn_x = backup_btn_x - 8 - 92;
+    let update_btn_x = logs_btn_x - 8 - 106;
     move_child(c.btn_logs, logs_btn_x, 352, 92, 30);
     move_child(c.btn_backup, backup_btn_x, 352, 92, 30);
+    move_child(c.btn_update, update_btn_x, 352, 106, 30);
     move_child(c.status_main, 44, 382, (card_w - 40).max(200), 32);
     move_child(c.detail, 44, 416, (card_w - 40).max(200), 50);
     move_child(c.backup_line, 44, 470, (card_w - 40).max(200), 22);
@@ -1291,6 +1312,10 @@ unsafe fn update_ui(rt: &Runtime, hinstance: HINSTANCE) {
     EnableWindow(controls.btn_enable as HWND, if can_enable { 1 } else { 0 });
     EnableWindow(controls.btn_disable as HWND, if !snap.busy { 1 } else { 0 });
     EnableWindow(controls.btn_refresh as HWND, if !snap.busy { 1 } else { 0 });
+    EnableWindow(
+        controls.btn_update as HWND,
+        if UPDATE_CHECKING.load(Ordering::SeqCst) { 0 } else { 1 },
+    );
 
     let last = rt.last_log_version.load(Ordering::Relaxed);
     if last != snap.log_version {
@@ -1511,6 +1536,228 @@ unsafe fn open_logs_location(hwnd: HWND) {
     open_in_explorer(hwnd, &dir, false);
 }
 
+struct UpdateThreadResult {
+    result: Result<update::UpdateCheck, String>,
+}
+
+unsafe fn open_external_url(url: &str) -> Result<(), String> {
+    let lower = url.trim().to_ascii_lowercase();
+    if !(lower.starts_with("http://") || lower.starts_with("https://")) {
+        return Err(tr(
+            "下载地址不是有效的 http/https 链接",
+            "Download address is not a valid http/https link",
+        ));
+    }
+    let op = wide("open");
+    let target = wide(url.trim());
+    let r = ShellExecuteW(
+        std::ptr::null_mut(),
+        op.as_ptr(),
+        target.as_ptr(),
+        std::ptr::null(),
+        std::ptr::null(),
+        SW_SHOWNORMAL,
+    );
+    if r as isize > 32 {
+        Ok(())
+    } else {
+        Err(format!("ShellExecuteW = {}", r as isize))
+    }
+}
+
+/// Run the update check on a background thread so the UI stays responsive.
+/// `source_override` lets the settings dialog test the URL currently typed in
+/// its edit box before the user saves the settings.
+unsafe fn start_update_check(owner: HWND, source_override: Option<&str>) {
+    if UPDATE_CHECKING.swap(true, Ordering::SeqCst) {
+        let title = wide(trs("检查更新", "Check update"));
+        let msg = wide(&tr(
+            "正在检查更新，请稍候…",
+            "An update check is already running, please wait…",
+        ));
+        MessageBoxW(owner, msg.as_ptr(), title.as_ptr(), MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    let source = source_override
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|| current_settings().update_url.trim().to_string());
+    if source.is_empty() {
+        UPDATE_CHECKING.store(false, Ordering::SeqCst);
+        let title = wide(trs("检查更新", "Check update"));
+        let msg = wide(&tr(
+            "尚未配置更新清单地址。\n\n请打开“设置 → 存储、日志与更新”，填写更新清单地址（http/https URL 或本地文件路径）并保存后再检查。",
+            "No update manifest is configured.\n\nOpen Settings → Storage, logs & updates, enter an update manifest URL (http/https) or local file path, save, and try again.",
+        ));
+        MessageBoxW(owner, msg.as_ptr(), title.as_ptr(), MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    let settings_raw = SETTINGS_HWND.load(Ordering::SeqCst);
+    let settings = if settings_raw != 0 && IsWindow(settings_raw as HWND) != 0 {
+        Some(settings_raw as HWND)
+    } else {
+        None
+    };
+    if let Some(sh) = settings {
+        set_text(
+            GetDlgItem(sh, ID_SET_UPDATE_STATUS as i32) as isize,
+            trs("正在检查更新…", "Checking for updates…"),
+        );
+        EnableWindow(GetDlgItem(sh, ID_SET_CHECK_UPDATE as i32), 0);
+    }
+    if let Some(rt) = RUNTIME.get() {
+        let msg = tr(
+            &format!("正在检查更新：{}", source),
+            &format!("Checking for updates: {}", source),
+        );
+        push_log_level(&rt.shared, "INFO", &msg);
+    }
+    let main_raw = RUNTIME
+        .get()
+        .map(|rt| rt.main_hwnd)
+        .unwrap_or(owner as isize);
+    thread::spawn(move || {
+        let result = update::check_for_update(env!("CARGO_PKG_VERSION"), &source);
+        let payload = Box::new(UpdateThreadResult { result });
+        let raw = Box::into_raw(payload);
+        let main = main_raw as HWND;
+        if main.is_null() || IsWindow(main) == 0 {
+            let _ = Box::from_raw(raw);
+            UPDATE_CHECKING.store(false, Ordering::SeqCst);
+            return;
+        }
+        if PostMessageW(main, WM_UPDATE_RESULT, 0, raw as LPARAM) == 0 {
+            let _ = Box::from_raw(raw);
+            UPDATE_CHECKING.store(false, Ordering::SeqCst);
+        }
+    });
+}
+
+unsafe fn finish_update_check(main: HWND, lparam: LPARAM) {
+    let payload = Box::from_raw(lparam as *mut UpdateThreadResult);
+    UPDATE_CHECKING.store(false, Ordering::SeqCst);
+    let settings_raw = SETTINGS_HWND.load(Ordering::SeqCst);
+    let settings = if settings_raw != 0 && IsWindow(settings_raw as HWND) != 0 {
+        Some(settings_raw as HWND)
+    } else {
+        None
+    };
+    if let Some(sh) = settings {
+        EnableWindow(GetDlgItem(sh, ID_SET_CHECK_UPDATE as i32), 1);
+    }
+    let owner = settings.unwrap_or(main);
+    match payload.result {
+        Ok(info) => {
+            let summary = if info.newer {
+                tr(
+                    &format!("发现新版本 {}（当前 {}）", info.latest, info.current),
+                    &format!("Update available: {} (current {})", info.latest, info.current),
+                )
+            } else {
+                tr(
+                    &format!("已是最新版本（当前 {}，清单版本 {}）", info.current, info.latest),
+                    &format!("Up to date (current {}, manifest {})", info.current, info.latest),
+                )
+            };
+            if let Some(rt) = RUNTIME.get() {
+                push_log_level(&rt.shared, "INFO", &summary);
+            }
+            if let Some(sh) = settings {
+                set_text(
+                    GetDlgItem(sh, ID_SET_UPDATE_STATUS as i32) as isize,
+                    &summary,
+                );
+            }
+            let title = wide(if info.newer {
+                trs("发现新版本", "Update available")
+            } else {
+                trs("已是最新版本", "You're up to date")
+            });
+            let mut msg = format!("{}\n\n", summary);
+            if info.newer {
+                if !info.notes.is_empty() {
+                    msg.push_str(&format!(
+                        "{}:\n{}\n",
+                        tr("更新说明", "Release notes"),
+                        info.notes
+                    ));
+                }
+                if !info.url.is_empty() {
+                    msg.push_str(&format!("\n{}: {}", tr("下载地址", "Download"), info.url));
+                } else {
+                    msg.push_str(&format!(
+                        "\n{}",
+                        tr(
+                            "更新清单未提供下载地址，请联系维护者获取新版本。",
+                            "The manifest does not include a download address; contact the maintainer."
+                        )
+                    ));
+                }
+                if !info.sha256.is_empty() {
+                    msg.push_str(&format!("\nSHA-256: {}", info.sha256));
+                }
+                let lower = info.url.to_ascii_lowercase();
+                if lower.starts_with("http://") || lower.starts_with("https://") {
+                    msg.push_str(&format!(
+                        "\n\n{}",
+                        tr(
+                            "是否现在在浏览器中打开下载页面？",
+                            "Open the download page in your browser now?"
+                        )
+                    ));
+                    let msg_w = wide(&msg);
+                    let answer = MessageBoxW(
+                        owner,
+                        msg_w.as_ptr(),
+                        title.as_ptr(),
+                        MB_YESNO | MB_ICONINFORMATION,
+                    );
+                    if answer == IDYES {
+                        if let Err(e) = open_external_url(&info.url) {
+                            let err_msg = tr(
+                                &format!("无法打开下载页面: {}", e),
+                                &format!("Failed to open the download page: {}", e),
+                            );
+                            if let Some(rt) = RUNTIME.get() {
+                                push_log_level(&rt.shared, "ERROR", &err_msg);
+                            }
+                            let w = wide(&err_msg);
+                            MessageBoxW(owner, w.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR);
+                        }
+                    }
+                } else {
+                    let msg_w = wide(&msg);
+                    MessageBoxW(owner, msg_w.as_ptr(), title.as_ptr(), MB_OK | MB_ICONINFORMATION);
+                }
+            } else {
+                let msg_w = wide(&msg);
+                MessageBoxW(owner, msg_w.as_ptr(), title.as_ptr(), MB_OK | MB_ICONINFORMATION);
+            }
+        }
+        Err(err) => {
+            let summary = format!("{}: {}", trs("检查更新失败", "Update check failed"), err);
+            if let Some(rt) = RUNTIME.get() {
+                push_log_level(&rt.shared, "ERROR", &summary);
+            }
+            if let Some(sh) = settings {
+                set_text(
+                    GetDlgItem(sh, ID_SET_UPDATE_STATUS as i32) as isize,
+                    &summary,
+                );
+            }
+            let title = wide(trs("检查更新失败", "Update check failed"));
+            let msg = wide(&format!(
+                "{}\n\n{}",
+                summary,
+                tr(
+                    "请检查网络连接或更新清单地址是否正确，稍后重试。",
+                    "Check your network connection and the update manifest address, then try again."
+                )
+            ));
+            MessageBoxW(owner, msg.as_ptr(), title.as_ptr(), MB_OK | MB_ICONWARNING);
+        }
+    }
+}
+
 unsafe fn copy_to_clipboard(hwnd: HWND, text: &str) {
     if OpenClipboard(hwnd) == 0 {
         return;
@@ -1615,6 +1862,9 @@ unsafe fn handle_main_command(hwnd: HWND, id: usize) {
         }
         ID_SETTINGS => {
             open_settings_window(hwnd);
+        }
+        ID_CHECK_UPDATE => {
+            start_update_check(hwnd, None);
         }
         ID_TRAY_SHOW => {
             show_main_window(hwnd);
@@ -1738,6 +1988,10 @@ unsafe extern "system" fn wnd_proc(
                 let hinstance = GetModuleHandleW(std::ptr::null()) as HINSTANCE;
                 update_ui(rt, hinstance);
             }
+            0
+        }
+        WM_UPDATE_RESULT => {
+            finish_update_check(hwnd, lparam);
             0
         }
         WM_CLOSE => {
@@ -1961,6 +2215,17 @@ unsafe fn build_main_controls(hwnd: HWND, hinstance: HINSTANCE) -> Controls {
         30,
         ID_OPEN_BACKUP,
     );
+    let btn_update = create_button(
+        hwnd,
+        hinstance,
+        trs("检查更新", "Check update"),
+        BTN_SECONDARY,
+        550,
+        352,
+        106,
+        30,
+        ID_CHECK_UPDATE,
+    );
     let status_main = create_label(
         hwnd,
         hinstance,
@@ -2084,6 +2349,7 @@ unsafe fn build_main_controls(hwnd: HWND, hinstance: HINSTANCE) -> Controls {
         status_title: status_title as isize,
         btn_logs: btn_logs as isize,
         btn_backup: btn_backup as isize,
+        btn_update: btn_update as isize,
         status_main: status_main as isize,
         detail: detail as isize,
         backup_line: backup_line as isize,
@@ -2286,7 +2552,8 @@ unsafe fn build_settings_controls(hwnd: HWND, hinstance: HINSTANCE, cur: &AppSet
     // Painted background cards first.
     create_panel(hwnd, hinstance, 0, 24, 94, 712, 202);
     create_panel(hwnd, hinstance, 0, 24, 306, 712, 154);
-    create_panel(hwnd, hinstance, 0, 24, 470, 712, 112);
+    create_panel(hwnd, hinstance, 0, 24, 470, 712, 208);
+    create_panel(hwnd, hinstance, 0, 24, 690, 712, 112);
 
     // Header
     create_label(
@@ -2305,8 +2572,8 @@ unsafe fn build_settings_controls(hwnd: HWND, hinstance: HINSTANCE, cur: &AppSet
         hwnd,
         hinstance,
         trs(
-            "本地账户、界面语言与外观。所有设置仅保存在本机。",
-            "Local account, language and appearance. All settings stay on this device.",
+            "本地账户、界面语言、存储限额与更新源。所有设置仅保存在本机。",
+            "Local account, language, retention limits and update source. All settings stay on this device.",
         ),
         32,
         62,
@@ -2543,13 +2810,174 @@ unsafe fn build_settings_controls(hwnd: HWND, hinstance: HINSTANCE, cur: &AppSet
         0,
     );
 
+    // Storage, logs & update card
+    create_label(
+        hwnd,
+        hinstance,
+        trs("存储、日志与更新", "Storage, logs & updates"),
+        48,
+        482,
+        360,
+        24,
+        ID_SET_STORE_TITLE,
+        theme().font_h2,
+        0,
+    );
+    create_label(
+        hwnd,
+        hinstance,
+        trs(
+            "日志和备份只保留最新指定数量；超过上限时自动删除最旧的一份。",
+            "Only the newest logs and backups are kept; when the limit is exceeded the oldest one is deleted.",
+        ),
+        48,
+        507,
+        660,
+        18,
+        ID_SET_STORE_DESC,
+        theme().font_small,
+        0,
+    );
+    create_label(
+        hwnd,
+        hinstance,
+        trs(
+            "日志文件上限（含当前）",
+            "Log files to keep",
+        ),
+        48,
+        538,
+        192,
+        20,
+        ID_SET_LOG_LABEL,
+        theme().font_small,
+        0,
+    );
+    let _ = create_edit(
+        hwnd,
+        hinstance,
+        &cur.log_keep.to_string(),
+        252,
+        534,
+        76,
+        26,
+        ID_SET_LOG_KEEP,
+        theme().font_small,
+        ES_AUTOHSCROLL | WS_BORDER,
+    );
+    create_label(
+        hwnd,
+        hinstance,
+        &tr(
+            &format!("个文件（含当前，1–{}）", LOG_KEEP_MAX),
+            &format!("files (incl. active, 1–{})", LOG_KEEP_MAX),
+        ),
+        340,
+        538,
+        200,
+        20,
+        ID_SET_LOG_HINT,
+        theme().font_small,
+        0,
+    );
+    create_label(
+        hwnd,
+        hinstance,
+        trs("备份保留上限", "Backups to keep"),
+        48,
+        578,
+        192,
+        20,
+        ID_SET_BACKUP_LABEL,
+        theme().font_small,
+        0,
+    );
+    let _ = create_edit(
+        hwnd,
+        hinstance,
+        &cur.backup_keep.to_string(),
+        252,
+        574,
+        76,
+        26,
+        ID_SET_BACKUP_KEEP,
+        theme().font_small,
+        ES_AUTOHSCROLL | WS_BORDER,
+    );
+    create_label(
+        hwnd,
+        hinstance,
+        &tr(
+            &format!("份（1–{}，超出删最旧）", BACKUP_KEEP_MAX),
+            &format!("backups (1–{}, oldest removed)", BACKUP_KEEP_MAX),
+        ),
+        340,
+        578,
+        330,
+        20,
+        ID_SET_BACKUP_HINT,
+        theme().font_small,
+        0,
+    );
+    create_label(
+        hwnd,
+        hinstance,
+        trs("更新清单地址", "Update manifest"),
+        48,
+        618,
+        192,
+        20,
+        ID_SET_URL_LABEL,
+        theme().font_small,
+        0,
+    );
+    let edit_url = create_edit(
+        hwnd,
+        hinstance,
+        &cur.update_url,
+        252,
+        614,
+        318,
+        26,
+        ID_SET_UPDATE_URL,
+        theme().font_small,
+        ES_AUTOHSCROLL | WS_BORDER,
+    );
+    set_cue_banner(edit_url, trs("URL 或本地文件，可留空", "URL or local file, optional"));
+    create_button(
+        hwnd,
+        hinstance,
+        trs("检查更新", "Check update"),
+        BTN_TONAL,
+        580,
+        610,
+        110,
+        34,
+        ID_SET_CHECK_UPDATE,
+    );
+    create_label(
+        hwnd,
+        hinstance,
+        trs(
+            "仅在点击“检查更新”时访问该地址；不后台自动联网。",
+            "Contacted only when you click Check update; no automatic background requests.",
+        ),
+        48,
+        650,
+        660,
+        18,
+        ID_SET_UPDATE_STATUS,
+        theme().font_tiny,
+        0,
+    );
+
     // Legal card
     create_label(
         hwnd,
         hinstance,
         trs("协议与法律声明", "Agreements & legal"),
         48,
-        482,
+        702,
         300,
         24,
         ID_SET_LEGAL_TITLE,
@@ -2564,7 +2992,7 @@ unsafe fn build_settings_controls(hwnd: HWND, hinstance: HINSTANCE, cur: &AppSet
             "Open the full texts below. Using the software means you have read and agreed to them.",
         ),
         48,
-        504,
+        724,
         660,
         20,
         ID_SET_LEGAL_DESC,
@@ -2577,7 +3005,7 @@ unsafe fn build_settings_controls(hwnd: HWND, hinstance: HINSTANCE, cur: &AppSet
         trs("用户许可协议", "EULA"),
         BTN_TONAL,
         48,
-        534,
+        754,
         132,
         32,
         ID_SET_DOC_EULA,
@@ -2588,7 +3016,7 @@ unsafe fn build_settings_controls(hwnd: HWND, hinstance: HINSTANCE, cur: &AppSet
         trs("隐私协议", "Privacy Policy"),
         BTN_TONAL,
         188,
-        534,
+        754,
         128,
         32,
         ID_SET_DOC_PRIVACY,
@@ -2599,7 +3027,7 @@ unsafe fn build_settings_controls(hwnd: HWND, hinstance: HINSTANCE, cur: &AppSet
         trs("免责声明", "Disclaimer"),
         BTN_TONAL,
         324,
-        534,
+        754,
         118,
         32,
         ID_SET_DOC_DISCLAIMER,
@@ -2610,7 +3038,7 @@ unsafe fn build_settings_controls(hwnd: HWND, hinstance: HINSTANCE, cur: &AppSet
         trs("第三方开源许可", "Third-party notices"),
         BTN_TONAL,
         450,
-        534,
+        754,
         168,
         32,
         ID_SET_DOC_THIRDPARTY,
@@ -2622,7 +3050,7 @@ unsafe fn build_settings_controls(hwnd: HWND, hinstance: HINSTANCE, cur: &AppSet
         hinstance,
         "",
         32,
-        596,
+        816,
         470,
         22,
         ID_SET_ERROR,
@@ -2635,7 +3063,7 @@ unsafe fn build_settings_controls(hwnd: HWND, hinstance: HINSTANCE, cur: &AppSet
         trs("保存并应用", "Save & apply"),
         BTN_PRIMARY,
         526,
-        586,
+        806,
         122,
         40,
         ID_SET_SAVE,
@@ -2646,7 +3074,7 @@ unsafe fn build_settings_controls(hwnd: HWND, hinstance: HINSTANCE, cur: &AppSet
         trs("关闭", "Close"),
         BTN_SECONDARY,
         656,
-        586,
+        806,
         80,
         40,
         ID_SET_CLOSE,
@@ -2677,7 +3105,7 @@ unsafe fn open_settings_window(main_hwnd: HWND) {
         SETTINGS_CLASS,
         &title,
         760,
-        652,
+        870,
         main_hwnd,
         hinstance,
         true,
@@ -2699,9 +3127,15 @@ unsafe fn save_settings_from_dialog(hwnd: HWND) {
     let user_ctl = GetDlgItem(hwnd, ID_SET_USER as i32);
     let pw_ctl = GetDlgItem(hwnd, ID_SET_PW as i32);
     let pw2_ctl = GetDlgItem(hwnd, ID_SET_PW2 as i32);
+    let log_ctl = GetDlgItem(hwnd, ID_SET_LOG_KEEP as i32);
+    let backup_ctl = GetDlgItem(hwnd, ID_SET_BACKUP_KEEP as i32);
+    let url_ctl = GetDlgItem(hwnd, ID_SET_UPDATE_URL as i32);
     let username = get_control_text(user_ctl as isize).trim().to_string();
     let pw = get_control_text(pw_ctl as isize);
     let pw2 = get_control_text(pw2_ctl as isize);
+    let log_keep_text = get_control_text(log_ctl as isize).trim().to_string();
+    let backup_keep_text = get_control_text(backup_ctl as isize).trim().to_string();
+    let update_url = get_control_text(url_ctl as isize).trim().to_string();
 
     if username.is_empty() {
         set_text(err_ctl as isize, trs("用户名不能为空", "Username cannot be empty"));
@@ -2743,12 +3177,74 @@ unsafe fn save_settings_from_dialog(hwnd: HWND) {
             return;
         }
     }
+    let log_keep = match log_keep_text.parse::<u32>() {
+        Ok(n) if (LOG_KEEP_MIN..=LOG_KEEP_MAX).contains(&n) => n,
+        _ => {
+            set_text(
+                err_ctl as isize,
+                &tr(
+                    &format!("日志文件上限需为 {}–{} 的整数", LOG_KEEP_MIN, LOG_KEEP_MAX),
+                    &format!("Log files to keep must be an integer from {} to {}", LOG_KEEP_MIN, LOG_KEEP_MAX),
+                ),
+            );
+            SetFocus(log_ctl);
+            return;
+        }
+    };
+    let backup_keep = match backup_keep_text.parse::<u32>() {
+        Ok(n) if (BACKUP_KEEP_MIN..=BACKUP_KEEP_MAX).contains(&n) => n,
+        _ => {
+            set_text(
+                err_ctl as isize,
+                &tr(
+                    &format!("备份保留上限需为 {}–{} 的整数", BACKUP_KEEP_MIN, BACKUP_KEEP_MAX),
+                    &format!("Backups to keep must be an integer from {} to {}", BACKUP_KEEP_MIN, BACKUP_KEEP_MAX),
+                ),
+            );
+            SetFocus(backup_ctl);
+            return;
+        }
+    };
+    if update_url.chars().count() > UPDATE_URL_MAX {
+        set_text(
+            err_ctl as isize,
+            &tr(
+                &format!("更新清单地址不能超过 {} 个字符", UPDATE_URL_MAX),
+                &format!("Update manifest address must be at most {} characters", UPDATE_URL_MAX),
+            ),
+        );
+        SetFocus(url_ctl);
+        return;
+    }
+    if update_url.contains(['\r', '\n']) {
+        set_text(
+            err_ctl as isize,
+            trs("更新清单地址不能包含换行", "Update manifest address cannot contain line breaks"),
+        );
+        SetFocus(url_ctl);
+        return;
+    }
+    let url_lower = update_url.to_ascii_lowercase();
+    if update_url.contains("://") && !(url_lower.starts_with("http://") || url_lower.starts_with("https://")) {
+        set_text(
+            err_ctl as isize,
+            trs(
+                "更新清单地址仅支持 http://、https:// 或本地文件路径",
+                "Update manifest supports only http://, https:// or a local file path",
+            ),
+        );
+        SetFocus(url_ctl);
+        return;
+    }
 
     let mut s = current_settings();
     s.language = if draft_is_en() { Lang::En } else { Lang::Zh };
     s.theme = if draft_is_dark() { ThemeMode::Dark } else { ThemeMode::Light };
     s.username = username;
     s.legal_accepted = true;
+    s.log_keep = log_keep;
+    s.backup_keep = backup_keep;
+    s.update_url = update_url;
     if !pw.is_empty() {
         set_password(&mut s, &pw);
     } else if DRAFT_CLEAR_PW.load(Ordering::Relaxed) {
@@ -2764,13 +3260,22 @@ unsafe fn save_settings_from_dialog(hwnd: HWND) {
     file_log(
         "INFO",
         &format!(
-            "设置已保存: language={:?}, theme={:?}, username={}, password_set={}",
+            "设置已保存: language={:?}, theme={:?}, username={}, password_set={}, log_keep={}, backup_keep={}, update_url_set={}",
             s.language,
             s.theme,
             s.username,
-            has_password(&s)
+            has_password(&s),
+            s.log_keep,
+            s.backup_keep,
+            !s.update_url.is_empty()
         ),
     );
+
+    // Apply the new retention limits immediately so the user sees the effect
+    // without having to trigger another rotation/backup.
+    let removed_logs = prune_logs_to_limit(s.log_keep);
+    let backup_report = prune_backups(s.backup_keep);
+
     DestroyWindow(hwnd);
     if let Some(rt) = RUNTIME.get() {
         let hinstance = GetModuleHandleW(std::ptr::null()) as HINSTANCE;
@@ -2780,6 +3285,44 @@ unsafe fn save_settings_from_dialog(hwnd: HWND) {
             "Settings saved and applied.",
         );
         push_log_level(&rt.shared, "INFO", &msg);
+        let limit_msg = tr(
+            &format!(
+                "存储限额已应用：日志最多 {} 个文件，备份最多 {} 份。",
+                s.log_keep, s.backup_keep
+            ),
+            &format!(
+                "Retention limits applied: up to {} log files and {} backups.",
+                s.log_keep, s.backup_keep
+            ),
+        );
+        push_log_level(&rt.shared, "INFO", &limit_msg);
+        if !removed_logs.is_empty() {
+            let m = tr(
+                &format!(
+                    "日志数量超过上限，已删除最旧的 {} 个归档日志文件。",
+                    removed_logs.len()
+                ),
+                &format!(
+                    "Log limit exceeded; removed {} oldest archive log file(s).",
+                    removed_logs.len()
+                ),
+            );
+            push_log_level(&rt.shared, "INFO", &m);
+        }
+        for name in &backup_report.removed {
+            let m = tr(
+                &format!("备份数量超过上限，已删除最旧备份: {}", name),
+                &format!("Backup limit exceeded; removed oldest backup: {}", name),
+            );
+            push_log_level(&rt.shared, "INFO", &m);
+        }
+        for e in &backup_report.errors {
+            let m = tr(
+                &format!("清理旧备份失败: {}", e),
+                &format!("Failed to prune old backups: {}", e),
+            );
+            push_log_level(&rt.shared, "ERROR", &m);
+        }
         if let Ok(tx) = rt.tx.lock() {
             let _ = tx.send(WorkerCommand::Refresh);
         }
@@ -2807,12 +3350,14 @@ unsafe extern "system" fn settings_proc(
             let on_card = (510..=539).contains(&id);
             let bg = if on_card { p.card } else { p.page };
             let color = match id {
-                ID_SET_TITLE | ID_SET_ACC_TITLE | ID_SET_APP_TITLE | ID_SET_LEGAL_TITLE => p.text,
+                ID_SET_TITLE | ID_SET_ACC_TITLE | ID_SET_APP_TITLE | ID_SET_STORE_TITLE
+                | ID_SET_LEGAL_TITLE => p.text,
                 ID_SET_ERROR => p.error,
                 ID_SET_SUBTITLE | ID_SET_ACC_DESC | ID_SET_USER_NOTE | ID_SET_APP_NOTE
-                | ID_SET_LEGAL_DESC => p.muted,
+                | ID_SET_LEGAL_DESC | ID_SET_STORE_DESC | ID_SET_UPDATE_STATUS => p.muted,
                 ID_SET_USER_LABEL | ID_SET_PW_LABEL | ID_SET_PW2_LABEL | ID_SET_APP_LANG_LABEL
-                | ID_SET_APP_THEME_LABEL => p.text2,
+                | ID_SET_APP_THEME_LABEL | ID_SET_LOG_LABEL | ID_SET_BACKUP_LABEL
+                | ID_SET_URL_LABEL | ID_SET_LOG_HINT | ID_SET_BACKUP_HINT => p.text2,
                 _ => p.text,
             };
             SetBkMode(hdc, OPAQUE as i32);
@@ -2876,6 +3421,10 @@ unsafe extern "system" fn settings_proc(
                 ID_SET_DOC_THIRDPARTY => {
                     let hinstance = GetModuleHandleW(std::ptr::null()) as HINSTANCE;
                     open_legal_window(hwnd, 4, hinstance);
+                }
+                ID_SET_CHECK_UPDATE => {
+                    let url = get_control_text(GetDlgItem(hwnd, ID_SET_UPDATE_URL as i32) as isize);
+                    start_update_check(hwnd, Some(&url));
                 }
                 ID_SET_SAVE => {
                     save_settings_from_dialog(hwnd);
@@ -3398,8 +3947,8 @@ unsafe fn register_window_classes(hinstance: HINSTANCE, icon: HICON, cursor: HCU
 
 fn main() {
     install_panic_hook();
-    init_file_logging();
     init_settings();
+    init_file_logging();
 
     unsafe {
         SetProcessDPIAware();

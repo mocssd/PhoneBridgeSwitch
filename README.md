@@ -47,14 +47,28 @@
    - 双击托盘图标或再次运行 `PhoneProxySwitch.exe` 可重新显示主窗口（单实例）；
    - 必须右键托盘图标选择 **「退出并恢复代理」** 才会真正退出，并在退出前恢复原系统代理。
 
-## 设置窗口（v1.1.0 新增）
+## 设置窗口（v1.1 新增，v1.2 扩展）
 
 主界面点击 **「设置」** 打开设置窗口（打开期间主界面暂不可操作，关闭或保存后恢复）。设置保存在 `%LOCALAPPDATA%\PhoneProxySwitch\settings.ini`，只保存在本机、不会上传。
 
 - **本地账户**：设置本机登录用户名（默认 `admin`）和密码。密码使用随机 16 字节盐 + SHA-256 哈希保存，不保存明文；留空保存表示保持原密码不变；可点击“清除密码”（保存后生效）。**设置密码后，下次启动程序会先显示登录窗口，验证通过才进入主界面；当前已打开的程序不会立刻锁定。** 忘记密码时删除 `settings.ini` 即可恢复默认（用户名 `admin`、无密码）。
 - **语言与外观**：中文 / English、浅色 / 深色主题，点击 **「保存并应用」** 后立即生效（主界面、按钮、状态、日志文案、托盘提示随之切换；历史日志保留原文）。
-- **协议与法律声明**：可查看《用户许可协议》《隐私政策》《免责声明》《第三方开源许可》；均为中英双语，随当前语言显示。
-- 设置窗口为居中弹出的临时对话框（760×652，固定尺寸），关闭 × 或 **「关闭」** 返回主界面；未保存的修改不会生效。
+- **存储、日志与更新**（v1.2 新增）：
+  - **日志文件上限（含当前日志）**：1–50，默认 3。单个日志达到约 2 MB 时轮转；轮转后若日志文件总数超过上限，自动删除最旧的归档日志。保存设置时如果现有归档数量已超上限，会立即删除多余的最旧归档。
+  - **备份保留上限**：1–100，默认 5。每次创建新备份后按目录名中的时间戳保留最新 N 份 `backup-*` 目录，超过上限时从最旧的一份开始删除；保存设置时若现有备份已超上限也会立即清理。不会动 `backups` 目录下非 `backup-*` 的文件/文件夹。
+  - 两个上限都会校验为正整数；输入 0、负数、非数字或越界值时会阻止保存、聚焦对应输入框并在底部红字提示。
+- **检查更新**（v1.2 新增，手动触发）：
+  - 主界面运行状态卡片和设置窗口均有 **「检查更新」** 按钮；仅在点击时后台线程联网，不启动自动检查、不后台轮询。检查期间按钮禁用，界面不卡顿。
+  - 在设置里填写 **更新清单地址**（可留空；支持 `http://`、`https://` 或本地文件路径），保存后生效；设置窗口内点击检查会直接使用输入框中尚未保存的地址。
+  - 更新清单支持 JSON 或 `key=value` 文本。最小示例：
+    ```json
+    {"version":"1.3.0","url":"https://example.com/PhoneProxySwitch-1.3.0.exe","notes":"更新说明","sha256":"可选的校验值"}
+    ```
+    或直接兼容 GitHub Releases API：会读取 `tag_name`、`html_url`/`download_url`、`body`、`sha256`。版本号按数字段比较（如 `1.10.0` > `1.9.9`，允许 `v` 前缀）。
+  - 检查到新版本时弹窗显示当前版本、最新版本、更新说明、下载地址与 SHA-256，并询问是否打开下载页面；已是最新版本或失败时给出提示并写入运行日志。HTTP(S) 请求优先走当前系统代理，失败时自动回退直连；清单大小限制 512 KB。
+  - 未配置更新清单地址时点击按钮会提示先到“设置 → 存储、日志与更新”填写，不会联网。
+- **协议与法律声明**：可查看《用户许可协议》《隐私政策》《免责声明》《第三方开源许可》；均为中英双语，随当前语言显示；v1.2 已同步更新隐私政策中日志/备份保留与手动检查更新的说明。
+- 设置窗口为居中弹出的临时对话框（760×870，固定尺寸），关闭 × 或 **「关闭」** 返回主界面；未保存的修改不会生效。
 
 ## 窗口与界面说明
 
@@ -62,7 +76,7 @@
 - 主窗口启用了 `WS_CLIPCHILDREN` 和自绘背景重绘，窗口被其他程序遮挡、最小化恢复、从托盘重新唤起或“打开日志/打开备份”切回后，标题、地址、卡片标题等静态文字不会消失。
 - **「打开日志」**打开 `%LOCALAPPDATA%\PhoneProxySwitch\logs` 文件夹；**「打开备份」**打开最近一次备份文件夹。均通过 `explorer.exe /n,"<目录>"` 启动独立的新资源管理器窗口，不会复用已隐藏的“此电脑”窗口。
 - **「复制地址」**把 `http://127.0.0.1:8080` 写入剪贴板并写入运行日志。
-- 所有主要按钮（开启、关闭并恢复、重新检测、设置、复制地址、打开日志、打开备份）均有悬停、按下视觉反馈。
+- 所有主要按钮（开启、关闭并恢复、重新检测、设置、复制地址、检查更新、打开日志、打开备份）均有悬停、按下视觉反馈。
 
 ## 应急恢复脚本
 
@@ -98,7 +112,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\restore.ps1
 
 - 运行日志自动写入：`%LOCALAPPDATA%\PhoneProxySwitch\logs\phone-proxy-switch.log`
 - 日志包含启动信息、ADB 内置释放路径、备份路径、代理验证结果、错误信息；程序崩溃/panic 也会写入 `[PANIC]` 记录。
-- 日志超过 2 MB 自动轮转（`.log.1`、`.log.2`，保留最近两份历史）。
+- 日志单文件超过约 2 MB 自动轮转；日志文件上限可在设置中自定义（默认 3 个含当前日志，范围 1–50），超过上限自动删除最旧的归档日志。
 - 主界面“运行日志”区域实时显示本次运行日志，可点击 **「打开日志」** 直接打开日志目录。
 
 ## 网易邮箱大师单独设置代理
@@ -116,13 +130,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\restore.ps1
 
 ## 文件与构建
 
-- 源码：`PhoneProxySwitch/src/main.rs`（Win32 界面/托盘/进度/设置/登录/法律查看窗口、主题与重绘）、`PhoneProxySwitch/src/backend.rs`（备份、ADB、TLS 检测、控制器）、`PhoneProxySwitch/src/settings.rs`（设置 INI 持久化、密码哈希、国际化）、`PhoneProxySwitch/src/legal.rs`（中英双语法律文本）
+- 源码：`PhoneProxySwitch/src/main.rs`（Win32 界面/托盘/进度/设置/登录/法律查看窗口、主题与重绘）、`PhoneProxySwitch/src/backend.rs`（备份、ADB、TLS 检测、控制器、日志/备份保留上限清理）、`PhoneProxySwitch/src/settings.rs`（设置 INI 持久化、密码哈希、国际化、存储与更新源配置）、`PhoneProxySwitch/src/legal.rs`（中英双语法律文本）、`PhoneProxySwitch/src/update.rs`（手动检查更新：WinHTTP 请求、清单解析、版本比较）
 - 内置 ADB 素材：`PhoneProxySwitch/vendor/adb/adb.exe`、`AdbWinApi.dll`、`AdbWinUsbApi.dll`（编译时通过 `include_bytes!` 嵌入 exe）
 - 图标资源：`PhoneProxySwitch/assets/app-icon.ico`（多尺寸 16–256）
 - 资源脚本：`PhoneProxySwitch/app.rc`（应用图标 + 版本信息）
 - 构建脚本：`PhoneProxySwitch/build.rs`（自动调用 Windows SDK `rc.exe` 编译并嵌入资源）
 - 配置：`PhoneProxySwitch/Cargo.toml`
-- 已编译并签名程序：`PhoneProxySwitch.exe`（Windows x64 GUI，带图标，单文件约 9.3 MB，含内置 ADB）
+- 已编译并签名程序：`PhoneProxySwitch.exe`（Windows x64 GUI，带图标，单文件约 9.5 MB，含内置 ADB，v1.2.0）
 - 代码签名证书：`signing/PhoneProxySwitch-CodeSigning.cer`（本机当前用户自签名证书，RSA 3072 / SHA-256，有效期至 2031-12-19）
 - 重新签名脚本：`signing/sign.ps1`
 - 状态与备份文件：`%LOCALAPPDATA%\PhoneProxySwitch\state.cfg`、`%LOCALAPPDATA%\PhoneProxySwitch\backups\`、`%LOCALAPPDATA%\PhoneProxySwitch\logs\`、`%LOCALAPPDATA%\PhoneProxySwitch\adb\37.0.3\`
