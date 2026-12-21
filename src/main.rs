@@ -51,7 +51,7 @@ use winapi::um::winuser::{
     WindowFromDC, WNDCLASSEXW, CF_UNICODETEXT, CS_HREDRAW, CS_VREDRAW, DT_CENTER, DT_NOPREFIX,
     DT_SINGLELINE, DT_VCENTER, EM_SCROLLCARET, EM_SETSEL, ES_AUTOHSCROLL, ES_AUTOVSCROLL,
     ES_MULTILINE, ES_PASSWORD, ES_READONLY, HTCLIENT, IDC_ARROW, IDC_HAND, IDI_APPLICATION,
-    MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_YESNO, IDYES, MF_STRING,
+    MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_DEFBUTTON2, MB_OK, MB_YESNO, IDYES, MF_STRING,
     RDW_ALLCHILDREN, RDW_ERASE, RDW_INVALIDATE, RDW_UPDATENOW,
     SM_CXSCREEN, SM_CYSCREEN, SS_LEFT, SS_NOPREFIX, SS_RIGHT, SWP_NOZORDER, SWP_NOMOVE, SWP_NOSIZE,
     SWP_SHOWWINDOW, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNORMAL, TME_LEAVE, TPM_BOTTOMALIGN, TPM_LEFTALIGN,
@@ -72,6 +72,7 @@ const BAR_CLASS: &str = "PhoneBridgeSwitchBar";
 const SETTINGS_CLASS: &str = "PhoneBridgeSwitchSettingsWnd";
 const LEGAL_CLASS: &str = "PhoneBridgeSwitchLegalWnd";
 const LOGIN_CLASS: &str = "PhoneBridgeSwitchLoginWnd";
+const CONSENT_CLASS: &str = "PhoneBridgeSwitchConsentWnd";
 const APP_ICON_ID: usize = 1;
 const TIMER_ID: usize = 1;
 const WM_TRAY: UINT = WM_APP + 1;
@@ -114,6 +115,13 @@ const ID_LOGIN_USER: usize = 430;
 const ID_LOGIN_PW: usize = 431;
 const ID_LOGIN_UNLOCK: usize = 432;
 const ID_LOGIN_EXIT: usize = 433;
+const ID_CONSENT_DOC_EULA: usize = 440;
+const ID_CONSENT_DOC_PRIVACY: usize = 441;
+const ID_CONSENT_DOC_DISCLAIMER: usize = 442;
+const ID_CONSENT_DOC_THIRDPARTY: usize = 443;
+const ID_CONSENT_READ: usize = 444;
+const ID_CONSENT_AGREE: usize = 445;
+const ID_CONSENT_EXIT: usize = 446;
 
 // Label IDs (used by WM_CTLCOLORSTATIC for typography/color tokens)
 const ID_HDR_TITLE: usize = 300;
@@ -164,6 +172,10 @@ const ID_LOGIN_SUB: usize = 551;
 const ID_LOGIN_ERROR: usize = 552;
 const ID_LOGIN_USER_LABEL: usize = 553;
 const ID_LOGIN_PW_LABEL: usize = 554;
+const ID_CONSENT_TITLE: usize = 560;
+const ID_CONSENT_SUB: usize = 561;
+const ID_CONSENT_TEXT: usize = 562;
+const ID_CONSENT_HINT: usize = 563;
 
 // Button visual styles
 const BTN_PRIMARY: usize = 0;
@@ -300,6 +312,8 @@ static SETTINGS_HWND: AtomicIsize = AtomicIsize::new(0);
 static LEGAL_HWND: AtomicIsize = AtomicIsize::new(0);
 static LEGAL_KIND: AtomicU32 = AtomicU32::new(1);
 static LOGIN_HWND: AtomicIsize = AtomicIsize::new(0);
+static CONSENT_HWND: AtomicIsize = AtomicIsize::new(0);
+static CONSENT_CHECKED: AtomicBool = AtomicBool::new(false);
 static DRAFT_LANG: AtomicU8 = AtomicU8::new(0);
 static DRAFT_THEME: AtomicU8 = AtomicU8::new(0);
 static DRAFT_CLEAR_PW: AtomicBool = AtomicBool::new(false);
@@ -720,6 +734,13 @@ unsafe extern "system" fn button_proc(
                     | ID_LEGAL_CLOSE
                     | ID_LOGIN_UNLOCK
                     | ID_LOGIN_EXIT
+                    | ID_CONSENT_DOC_EULA
+                    | ID_CONSENT_DOC_PRIVACY
+                    | ID_CONSENT_DOC_DISCLAIMER
+                    | ID_CONSENT_DOC_THIRDPARTY
+                    | ID_CONSENT_READ
+                    | ID_CONSENT_AGREE
+                    | ID_CONSENT_EXIT
             );
             // Erase the square window behind the rounded button with its parent
             // surface colour so the corners never leak a bright default-white
@@ -2964,8 +2985,8 @@ unsafe fn build_settings_controls(hwnd: HWND, hinstance: HINSTANCE, cur: &AppSet
         hwnd,
         hinstance,
         trs(
-            "点击查看完整文本；使用本软件即表示您已阅读并同意相关条款。",
-            "Open the full texts below. Using the software means you have read and agreed to them.",
+            "点击查看完整文本；首次使用必须阅读并二次确认同意后才能进入主界面。",
+            "Open the full texts below. First-time use requires reading and confirming agreement twice before entering the app.",
         ),
         48,
         724,
@@ -3183,7 +3204,6 @@ unsafe fn save_settings_from_dialog(hwnd: HWND) {
     s.language = if draft_is_en() { Lang::En } else { Lang::Zh };
     s.theme = if draft_is_dark() { ThemeMode::Dark } else { ThemeMode::Light };
     s.username = username;
-    s.legal_accepted = true;
     s.log_keep = log_keep;
     s.backup_keep = backup_keep;
     if !pw.is_empty() {
@@ -3500,6 +3520,383 @@ unsafe extern "system" fn legal_proc(
             0
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
+}
+
+fn consent_combined_text() -> String {
+    let mut out = String::new();
+    for kind in 1..=4u8 {
+        if kind > 1 {
+            out.push_str("\r\n\r\n");
+        }
+        out.push_str(legal_title(kind));
+        out.push_str("\r\n");
+        out.push_str(&"=".repeat(56));
+        out.push_str("\r\n\r\n");
+        out.push_str(&legal_text(kind).replace("\r\n", "\n").replace('\n', "\r\n"));
+    }
+    out
+}
+
+unsafe fn build_consent_controls(hwnd: HWND, hinstance: HINSTANCE) {
+    create_label(
+        hwnd,
+        hinstance,
+        trs(
+            "首次使用 · 用户协议与免责声明",
+            "Before you start · Terms & disclaimers",
+        ),
+        32,
+        22,
+        796,
+        36,
+        ID_CONSENT_TITLE,
+        theme().font_title,
+        0,
+    );
+    create_label(
+        hwnd,
+        hinstance,
+        trs(
+            "使用本软件前，请完整阅读并同意《用户许可协议》《隐私政策》《免责声明》和《第三方开源许可》。",
+            "Before using this app, read and agree to the EULA, Privacy Policy, Disclaimer and Third-party notices below.",
+        ),
+        32,
+        60,
+        796,
+        40,
+        ID_CONSENT_SUB,
+        theme().font_small,
+        0,
+    );
+    create_button(
+        hwnd,
+        hinstance,
+        trs("用户许可协议", "EULA"),
+        BTN_TONAL,
+        32,
+        102,
+        140,
+        32,
+        ID_CONSENT_DOC_EULA,
+    );
+    create_button(
+        hwnd,
+        hinstance,
+        trs("隐私政策", "Privacy Policy"),
+        BTN_TONAL,
+        180,
+        102,
+        132,
+        32,
+        ID_CONSENT_DOC_PRIVACY,
+    );
+    create_button(
+        hwnd,
+        hinstance,
+        trs("免责声明", "Disclaimer"),
+        BTN_TONAL,
+        320,
+        102,
+        118,
+        32,
+        ID_CONSENT_DOC_DISCLAIMER,
+    );
+    create_button(
+        hwnd,
+        hinstance,
+        trs("第三方开源许可", "Third-party notices"),
+        BTN_TONAL,
+        446,
+        102,
+        172,
+        32,
+        ID_CONSENT_DOC_THIRDPARTY,
+    );
+    let edit = create_edit(
+        hwnd,
+        hinstance,
+        "",
+        32,
+        144,
+        796,
+        400,
+        ID_CONSENT_TEXT,
+        theme().font_small,
+        ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_BORDER,
+    );
+    set_text(edit as isize, &consent_combined_text());
+    create_button(
+        hwnd,
+        hinstance,
+        trs(
+            "☐ 请确认你已阅读并同意以上全部协议",
+            "☐ I confirm that I have read and agree to all agreements above",
+        ),
+        BTN_SECONDARY,
+        32,
+        554,
+        796,
+        40,
+        ID_CONSENT_READ,
+    );
+    create_label(
+        hwnd,
+        hinstance,
+        trs(
+            "请先勾选上方确认项，再点击“同意并继续”完成二次确认。",
+            "Check the box above, then click “Agree & continue” to confirm again.",
+        ),
+        32,
+        600,
+        796,
+        18,
+        ID_CONSENT_HINT,
+        theme().font_tiny,
+        0,
+    );
+    create_button(
+        hwnd,
+        hinstance,
+        trs("不同意并退出", "Decline & exit"),
+        BTN_SECONDARY,
+        32,
+        632,
+        170,
+        40,
+        ID_CONSENT_EXIT,
+    );
+    let agree = create_button(
+        hwnd,
+        hinstance,
+        trs("同意并继续", "Agree & continue"),
+        BTN_PRIMARY,
+        632,
+        632,
+        196,
+        40,
+        ID_CONSENT_AGREE,
+    );
+    EnableWindow(agree, 0);
+}
+
+unsafe fn open_consent_window(owner: HWND, hinstance: HINSTANCE) -> Option<HWND> {
+    CONSENT_CHECKED.store(false, Ordering::SeqCst);
+    let title = tr(
+        "PhoneBridgeSwitch · 首次使用协议与免责声明",
+        "PhoneBridgeSwitch · First-run terms & disclaimers",
+    );
+    let hwnd = create_dialog_window(CONSENT_CLASS, &title, 860, 700, owner, hinstance, true);
+    if hwnd.is_null() {
+        return None;
+    }
+    CONSENT_HWND.store(hwnd as isize, Ordering::SeqCst);
+    build_consent_controls(hwnd, hinstance);
+    redraw_all(hwnd);
+    SetForegroundWindow(hwnd);
+    Some(hwnd)
+}
+
+unsafe fn consent_close_and_exit(hwnd: HWND) {
+    if CONSENT_HWND.load(Ordering::SeqCst) == hwnd as isize {
+        CONSENT_HWND.store(0, Ordering::SeqCst);
+    }
+    if IsWindow(hwnd) != 0 {
+        DestroyWindow(hwnd);
+    }
+    if let Some(rt) = RUNTIME.get() {
+        request_exit(rt.main_hwnd as HWND);
+    } else {
+        PostQuitMessage(0);
+    }
+}
+
+unsafe fn consent_accept(hwnd: HWND) {
+    if !CONSENT_CHECKED.load(Ordering::SeqCst) {
+        return;
+    }
+    let mut s = current_settings();
+    s.legal_accepted = true;
+    if let Err(e) = apply_settings(&s) {
+        file_log("ERROR", &format!("保存首次使用协议同意状态失败: {}", e));
+        let msg = tr(
+            &format!("无法保存协议同意状态，不能继续使用：{}", e),
+            &format!("Could not save your acceptance; cannot continue: {}", e),
+        );
+        let msg_w = wide(&msg);
+        let title_w = wide(trs("PhoneBridgeSwitch", "PhoneBridgeSwitch"));
+        MessageBoxW(
+            hwnd,
+            msg_w.as_ptr(),
+            title_w.as_ptr(),
+            MB_OK | MB_ICONERROR,
+        );
+        return;
+    }
+    file_log("INFO", "用户已阅读并二次确认同意全部协议与免责声明。");
+    if CONSENT_HWND.load(Ordering::SeqCst) == hwnd as isize {
+        CONSENT_HWND.store(0, Ordering::SeqCst);
+    }
+    DestroyWindow(hwnd);
+    let hinstance = GetModuleHandleW(std::ptr::null()) as HINSTANCE;
+    launch_after_gates(hinstance);
+}
+
+unsafe extern "system" fn consent_proc(
+    hwnd: HWND,
+    msg: UINT,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    match msg {
+        WM_PAINT => {
+            paint_page_with_strip(hwnd);
+            0
+        }
+        WM_ERASEBKGND => 1,
+        WM_CTLCOLORSTATIC => {
+            let hdc = wparam as HDC;
+            let ctl = WindowFromDC(hdc);
+            let id = if ctl.is_null() { 0 } else { GetDlgCtrlID(ctl) as usize };
+            let p = palette();
+            if id == ID_CONSENT_TEXT {
+                SetBkMode(hdc, OPAQUE as i32);
+                SetBkColor(hdc, p.input);
+                SetTextColor(hdc, p.text);
+                theme().input_brush() as LRESULT
+            } else {
+                let color = match id {
+                    ID_CONSENT_TITLE => p.text,
+                    ID_CONSENT_SUB | ID_CONSENT_HINT => p.muted,
+                    _ => p.text,
+                };
+                SetBkMode(hdc, OPAQUE as i32);
+                SetBkColor(hdc, p.page);
+                SetTextColor(hdc, color);
+                theme().page_brush() as LRESULT
+            }
+        }
+        WM_COMMAND => {
+            let id = (wparam & 0xffff) as usize;
+            let hinstance = GetModuleHandleW(std::ptr::null()) as HINSTANCE;
+            match id {
+                ID_CONSENT_DOC_EULA => open_legal_window(hwnd, 1, hinstance),
+                ID_CONSENT_DOC_PRIVACY => open_legal_window(hwnd, 2, hinstance),
+                ID_CONSENT_DOC_DISCLAIMER => open_legal_window(hwnd, 3, hinstance),
+                ID_CONSENT_DOC_THIRDPARTY => open_legal_window(hwnd, 4, hinstance),
+                ID_CONSENT_READ => {
+                    let next = !CONSENT_CHECKED.load(Ordering::SeqCst);
+                    CONSENT_CHECKED.store(next, Ordering::SeqCst);
+                    let read_btn = GetDlgItem(hwnd, ID_CONSENT_READ as i32);
+                    if !read_btn.is_null() {
+                        set_button_style(
+                            read_btn,
+                            if next { BTN_TONAL } else { BTN_SECONDARY },
+                        );
+                        set_text(
+                            read_btn as isize,
+                            if next {
+                                trs(
+                                    "☑ 请确认你已阅读并同意以上全部协议",
+                                    "☑ I confirm that I have read and agree to all agreements above",
+                                )
+                            } else {
+                                trs(
+                                    "☐ 请确认你已阅读并同意以上全部协议",
+                                    "☐ I confirm that I have read and agree to all agreements above",
+                                )
+                            },
+                        );
+                    }
+                    let agree = GetDlgItem(hwnd, ID_CONSENT_AGREE as i32);
+                    if !agree.is_null() {
+                        EnableWindow(agree, if next { 1 } else { 0 });
+                        InvalidateRect(agree, std::ptr::null(), 0);
+                    }
+                }
+                ID_CONSENT_AGREE => {
+                    if CONSENT_CHECKED.load(Ordering::SeqCst) {
+                        let msg = tr(
+                            "请再次确认：\r\n\r\n您已阅读并同意《用户许可协议》《隐私政策》《免责声明》和《第三方开源许可》，并自愿承担使用本软件的风险。\r\n\r\n是否同意并继续？",
+                            "Please confirm again:\r\n\r\nYou have read and agree to the EULA, Privacy Policy, Disclaimer and Third-party notices, and accept the risks of using this software.\r\n\r\nAgree and continue?",
+                        );
+                        let title = tr("请确认你已阅读", "Please confirm you have read");
+                        let msg_w = wide(&msg);
+                        let title_w = wide(&title);
+                        let ans = MessageBoxW(
+                            hwnd,
+                            msg_w.as_ptr(),
+                            title_w.as_ptr(),
+                            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+                        );
+                        if ans == IDYES {
+                            consent_accept(hwnd);
+                        }
+                    }
+                }
+                ID_CONSENT_EXIT => consent_close_and_exit(hwnd),
+                _ => {}
+            }
+            0
+        }
+        WM_CLOSE => {
+            consent_close_and_exit(hwnd);
+            0
+        }
+        WM_DESTROY => {
+            if CONSENT_HWND.load(Ordering::SeqCst) == hwnd as isize {
+                CONSENT_HWND.store(0, Ordering::SeqCst);
+            }
+            0
+        }
+        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
+}
+
+unsafe fn launch_after_gates(hinstance: HINSTANCE) {
+    let locked = has_password(&current_settings());
+    if locked {
+        if open_login_window(hinstance).is_none() {
+            file_log("ERROR", "创建登录窗口失败，直接显示主窗口。");
+            if let Some(rt) = RUNTIME.get() {
+                let hwnd = rt.main_hwnd as HWND;
+                EnableWindow(hwnd, 1);
+                show_main_window(hwnd);
+                UpdateWindow(hwnd);
+                update_ui(rt, hinstance);
+                if add_tray_icon(hwnd) {
+                    push_log_level(
+                        &rt.shared,
+                        "INFO",
+                        trs(
+                            "系统托盘图标已创建；关闭窗口后程序仍在后台运行。",
+                            "Tray icon created; closing the window keeps the app running in the background.",
+                        ),
+                    );
+                }
+            }
+        } else {
+            file_log("INFO", "已设置本地登录密码，等待用户登录解锁。");
+        }
+    } else if let Some(rt) = RUNTIME.get() {
+        let hwnd = rt.main_hwnd as HWND;
+        EnableWindow(hwnd, 1);
+        show_main_window(hwnd);
+        UpdateWindow(hwnd);
+        update_ui(rt, hinstance);
+        if add_tray_icon(hwnd) {
+            let msg = tr(
+                "系统托盘图标已创建；关闭窗口后程序仍在后台运行。",
+                "Tray icon created; closing the window keeps the app running in the background.",
+            );
+            push_log_level(&rt.shared, "INFO", &msg);
+        } else {
+            let msg = tr(
+                "创建系统托盘图标失败；可通过重新运行程序唤回窗口。",
+                "Failed to create tray icon; run the app again to restore the window.",
+            );
+            push_log_level(&rt.shared, "ERROR", &msg);
+        }
     }
 }
 
@@ -3882,6 +4279,23 @@ unsafe fn register_window_classes(hinstance: HINSTANCE, icon: HICON, cursor: HCU
         hIconSm: icon,
     };
     RegisterClassExW(&login_wc);
+
+    let consent_class = wide(CONSENT_CLASS);
+    let consent_wc = WNDCLASSEXW {
+        cbSize: std::mem::size_of::<WNDCLASSEXW>() as UINT,
+        style: CS_HREDRAW | CS_VREDRAW,
+        lpfnWndProc: Some(consent_proc),
+        cbClsExtra: 0,
+        cbWndExtra: 0,
+        hInstance: hinstance,
+        hIcon: icon,
+        hCursor: cursor,
+        hbrBackground: std::ptr::null_mut(),
+        lpszMenuName: std::ptr::null(),
+        lpszClassName: consent_class.as_ptr(),
+        hIconSm: icon,
+    };
+    RegisterClassExW(&consent_wc);
 }
 
 fn main() {
@@ -3897,10 +4311,17 @@ fn main() {
     let hinstance = unsafe { GetModuleHandleW(std::ptr::null()) as HINSTANCE };
     let class_w = wide(CLASS_NAME);
     let login_class_w = wide(LOGIN_CLASS);
+    let consent_class_w = wide(CONSENT_CLASS);
 
-    // Single-instance check: focus a pending login window first, otherwise bring
-    // the existing main window (possibly hidden in the tray) back to the front.
+    // Single-instance check: focus a pending consent/login window first, otherwise
+    // bring the existing main window (possibly hidden in the tray) back to the front.
     unsafe {
+        let existing_consent = FindWindowW(consent_class_w.as_ptr(), std::ptr::null());
+        if !existing_consent.is_null() {
+            SetForegroundWindow(existing_consent);
+            file_log("INFO", "检测到已有实例正在等待同意首次使用协议，已切换到协议窗口。");
+            return;
+        }
         let existing_login = FindWindowW(login_class_w.as_ptr(), std::ptr::null());
         if !existing_login.is_null() {
             SetForegroundWindow(existing_login);
@@ -3926,7 +4347,6 @@ fn main() {
         register_window_classes(hinstance, icon, cursor);
     }
 
-    let locked = has_password(&current_settings());
     let style = WS_OVERLAPPED
         | WS_CAPTION
         | WS_SYSMENU
@@ -3955,7 +4375,7 @@ fn main() {
         "Phone Bridge Switch · PhoneBridgeSwitch",
     );
     let title_w = wide(&title);
-    let create_style = if locked { style } else { style | WS_VISIBLE };
+    let create_style = style;
     let hwnd = unsafe {
         CreateWindowExW(
             0,
@@ -4051,51 +4471,45 @@ fn main() {
             update_ui(rt, hinstance);
         }
 
-        if locked {
-            if open_login_window(hinstance).is_none() {
-                file_log("ERROR", "创建登录窗口失败，直接显示主窗口。");
-                show_main_window(hwnd);
-                UpdateWindow(hwnd);
-                if let Some(rt) = RUNTIME.get() {
-                    if add_tray_icon(hwnd) {
-                        push_log_level(
-                            &rt.shared,
-                            "INFO",
-                            trs(
-                                "系统托盘图标已创建；关闭窗口后程序仍在后台运行。",
-                                "Tray icon created; closing the window keeps the app running in the background.",
-                            ),
-                        );
-                    }
-                }
+        if !current_settings().legal_accepted {
+            if open_consent_window(hwnd, hinstance).is_none() {
+                file_log("ERROR", "创建首次使用协议窗口失败，程序退出。");
+                request_exit(hwnd);
             } else {
-                file_log("INFO", "已设置本地登录密码，等待用户登录解锁。");
+                file_log("INFO", "首次使用：等待用户阅读并同意全部协议与免责声明。");
             }
         } else {
-            show_main_window(hwnd);
-            UpdateWindow(hwnd);
-            if let Some(rt) = RUNTIME.get() {
-                update_ui(rt, hinstance);
-                if add_tray_icon(hwnd) {
-                    let msg = tr(
-                        "系统托盘图标已创建；关闭窗口后程序仍在后台运行。",
-                        "Tray icon created; closing the window keeps the app running in the background.",
-                    );
-                    push_log_level(&rt.shared, "INFO", &msg);
-                } else {
-                    let msg = tr(
-                        "创建系统托盘图标失败；可通过重新运行程序唤回窗口。",
-                        "Failed to create tray icon; run the app again to restore the window.",
-                    );
-                    push_log_level(&rt.shared, "ERROR", &msg);
-                }
-            }
+            // Hidden main window until legal gate, login gate (if locked) passes.
+            EnableWindow(hwnd, 1);
+            launch_after_gates(hinstance);
         }
 
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn consent_text_includes_all_four_legal_documents() {
+        let text = consent_combined_text();
+        for kind in 1..=4u8 {
+            assert!(
+                text.contains(legal_title(kind)),
+                "missing legal title kind {}",
+                kind
+            );
+            assert!(
+                !legal_text(kind).trim().is_empty(),
+                "empty legal text kind {}",
+                kind
+            );
         }
     }
 }

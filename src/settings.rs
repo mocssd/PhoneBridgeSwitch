@@ -476,6 +476,20 @@ mod tests {
     }
 
     #[test]
+    fn legal_acceptance_defaults_false_and_persists() {
+        let default = AppSettings::default();
+        assert!(!default.legal_accepted);
+        assert!(render_settings_text(&default).contains("legal_accepted=0"));
+
+        let accepted = parse_settings_text("legal_accepted=1\n");
+        assert!(accepted.legal_accepted);
+        assert!(render_settings_text(&accepted).contains("legal_accepted=1"));
+
+        let rejected = parse_settings_text("legal_accepted=0\n");
+        assert!(!rejected.legal_accepted);
+    }
+
+    #[test]
     fn legacy_update_url_is_ignored_and_not_persisted() {
         let legacy = "\
 language=en

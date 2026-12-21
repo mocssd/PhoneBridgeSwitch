@@ -1307,9 +1307,6 @@ pub fn check_proxy_tls_default(host: &str, port: u16) -> Result<(), String> {
     check_proxy_tls(&addr, host, port)
 }
 
-pub fn proxy_connect_ok(host: &str, port: u16) -> bool {
-    check_proxy_tls_default(host, port).is_ok()
-}
 
 // ---------------------------------------------------------------------------
 // Shared UI state, logging buffer, worker controller
@@ -1397,10 +1394,7 @@ pub struct Controller {
     backup: Option<ProxyBackup>,
     serial: Option<String>,
     port_ok: bool,
-    upstream_ok: Option<bool>,
-    fail_streak: u32,
     last_refresh: Instant,
-    last_health: Instant,
     last_rebuild: Instant,
     last_backup: Option<PathBuf>,
 }
@@ -1457,10 +1451,7 @@ impl Controller {
             backup: None,
             serial: None,
             port_ok: false,
-            upstream_ok: None,
-            fail_streak: 0,
             last_refresh: Instant::now(),
-            last_health: Instant::now(),
             last_rebuild: Instant::now(),
             last_backup: latest,
         };
@@ -1836,10 +1827,8 @@ impl Controller {
         self.enabled = true;
         self.serial = Some(serial);
         self.port_ok = true;
-        self.upstream_ok = Some(true);
-        self.fail_streak = 0;
-        self.last_health = Instant::now();
         self.last_refresh = Instant::now();
+        self.last_rebuild = Instant::now();
         self.log(&tr(
             "已开启代理并将 Windows 系统代理设为 127.0.0.1:8080。",
             "Proxy enabled and Windows system proxy set to 127.0.0.1:8080.",
@@ -1887,9 +1876,7 @@ impl Controller {
             self.enabled = false;
             self.backup = None;
             self.serial = None;
-            self.fail_streak = 0;
             self.port_ok = false;
-            self.upstream_ok = None;
             let _ = save_state(false, None);
             self.log(&tr("ADB 转发 tcp:8080 已移除。", "ADB forward tcp:8080 removed."));
         } else if user_initiated {
@@ -1921,41 +1908,14 @@ impl Controller {
         self.refresh_status();
     }
 
-    fn auto_disable(&mut self) {
-        self.set_busy(true);
-        match restore_proxy_settings(self.backup.as_ref()) {
-            Ok(()) => self.log(&tr(
-                "已自动恢复原 Windows 系统代理设置。",
-                "Original Windows system proxy settings restored automatically.",
-            )),
-            Err(e) => self.log_err(&format!(
-                "{}{}",
-                tr("自动恢复系统代理出错: ", "Auto-restore of system proxy failed: "),
-                e
-            )),
-        }
-        self.remove_forward_best_effort(self.serial.as_deref());
-        self.enabled = false;
-        self.backup = None;
-        self.serial = None;
-        self.fail_streak = 0;
-        self.port_ok = false;
-        self.upstream_ok = None;
-        let _ = save_state(false, None);
-        self.note = Some(tr(
-            "已自动关闭：上游代理连续不可用，已恢复原系统代理",
-            "Auto-disabled: upstream proxy stayed unavailable; original system proxy restored",
-        ));
-        self.set_busy(false);
-        self.refresh_status();
-    }
-
     fn watchdog(&mut self) {
         if !self.enabled {
             return;
         }
         // Respect manual changes: if the user turns off or edits the system proxy
         // outside this app, stop managing it instead of fighting the user.
+        // After enabling, only ADB/environment checks run in refresh_status();
+        // no TLS probe and no automatic disable based on upstream health.
         if let Ok(current) = read_proxy_state() {
             let ours = current.proxy_enable == Some(1)
                 && current.proxy_server.as_deref() == Some(OUR_ADDR);
@@ -1968,93 +1928,8 @@ impl Controller {
                 self.enabled = false;
                 self.backup = None;
                 self.serial = None;
-                self.fail_streak = 0;
                 self.port_ok = false;
-                self.upstream_ok = None;
                 let _ = save_state(false, None);
-                return;
-            }
-        }
-
-        let port_ok = tcp_port_ok();
-        if !port_ok && self.last_rebuild.elapsed() >= Duration::from_secs(2) {
-            self.last_rebuild = Instant::now();
-            self.log(&tr(
-                "检测到本地端口 127.0.0.1:8080 不可连接，尝试自动重建 ADB 转发…",
-                "Local port 127.0.0.1:8080 is unreachable; trying to rebuild ADB forward…",
-            ));
-            if let Some(serial) = self.detect_serial() {
-                let Some(adb) = self.adb_path() else { return; };
-                match ensure_forward(adb, &serial) {
-                    Ok(()) => self.log(&format!(
-                        "{}{}",
-                        tr("已自动重建 ADB 转发（", "ADB forward rebuilt ("),
-                        format!("{}）。", serial)
-                    )),
-                    Err(e) => self.log_err(&format!(
-                        "{}{}",
-                        tr("自动重建 ADB 转发失败: ", "Failed to rebuild ADB forward: "),
-                        e
-                    )),
-                }
-            } else {
-                self.log(&tr(
-                    "ADB 设备未连接，无法自动重建转发。",
-                    "ADB device not connected; cannot rebuild forward automatically.",
-                ));
-            }
-        }
-
-        if self.last_health.elapsed() >= Duration::from_secs(3) {
-            self.last_health = Instant::now();
-            match check_proxy_tls_default(HEALTH_HOST, HEALTH_PORT) {
-                Ok(()) => {
-                    self.port_ok = true;
-                    if self.fail_streak > 0 {
-                        self.log(&tr(
-                            "代理链路 TLS 健康检查已恢复正常。",
-                            "Proxy TLS health check recovered.",
-                        ));
-                    }
-                    self.fail_streak = 0;
-                    self.upstream_ok = Some(true);
-                }
-                Err(err) => {
-                    self.port_ok = port_ok;
-                    self.fail_streak += 1;
-                    self.log_err(&format!(
-                        "{}{}/2{}: {}:{} - {}",
-                        tr("健康检查失败 (", "Health check failed ("),
-                        self.fail_streak,
-                        ")",
-                        HEALTH_HOST,
-                        HEALTH_PORT,
-                        err
-                    ));
-                    if self.fail_streak == 1 {
-                        if let Some(serial) = self.detect_serial() {
-                            let Some(adb) = self.adb_path() else { return; };
-                            match ensure_forward(adb, &serial) {
-                                Ok(()) => self.log(&tr(
-                                    "已尝试刷新 ADB 转发，等待下一次健康检查…",
-                                    "Tried to refresh ADB forward; waiting for the next health check…",
-                                )),
-                                Err(e) => self.log_err(&format!(
-                                    "{}{}",
-                                    tr("刷新 ADB 转发失败: ", "Failed to refresh ADB forward: "),
-                                    e
-                                )),
-                            }
-                        }
-                        self.upstream_ok = Some(false);
-                    } else {
-                        self.log(&tr(
-                            "上游代理连续不可用，自动关闭代理并恢复原系统代理，避免电脑断网。",
-                            "Upstream proxy stayed unavailable; auto-disabled the proxy and restored the original system proxy to avoid losing connectivity.",
-                        ));
-                        self.auto_disable();
-                    }
-                }
             }
         }
     }
@@ -2086,8 +1961,8 @@ impl Controller {
             ),
         };
         if self.serial.is_none() {
-            if let Some(s) = first_serial {
-                self.serial = Some(s);
+            if let Some(s) = &first_serial {
+                self.serial = Some(s.clone());
             }
         }
 
@@ -2095,7 +1970,7 @@ impl Controller {
             Some(adb) => list_forwards(adb),
             None => Err(adb_err.clone()),
         };
-        let (forward_text, _forwarding_to_our_port) = match forwards_res {
+        let (forward_text, forwarding_to_our_port) = match forwards_res {
             Ok(entries) => {
                 let ours = entries
                     .iter()
@@ -2111,62 +1986,58 @@ impl Controller {
             ),
         };
 
-        let port_ok = tcp_port_ok();
+        // Before enabling: only ADB device/forward status is refreshed (every 3s).
+        // After enabling: additionally probe the local forwarded port and try to
+        // rebuild ADB forward if needed. No upstream TLS probe is performed.
+        let port_ok = if self.enabled { tcp_port_ok() } else { false };
         self.port_ok = port_ok;
-        if !self.enabled {
-            if self.last_health.elapsed() >= Duration::from_secs(3) || self.upstream_ok.is_none() {
-                self.upstream_ok = if port_ok {
-                    Some(proxy_connect_ok(HEALTH_HOST, HEALTH_PORT))
-                } else {
-                    None
-                };
-                self.last_health = Instant::now();
+        if self.enabled
+            && (!port_ok || !forwarding_to_our_port)
+            && self.last_rebuild.elapsed() >= Duration::from_secs(3)
+        {
+            self.last_rebuild = Instant::now();
+            self.log(&tr(
+                "检测到本地转发环境异常，尝试自动重建 ADB 转发…",
+                "Local forwarding environment issue detected; trying to rebuild ADB forward…",
+            ));
+            let serial = self.serial.clone().or_else(|| self.detect_serial());
+            if let (Some(serial), Some(adb)) = (serial, self.adb.clone()) {
+                match ensure_forward(&adb, &serial) {
+                    Ok(()) => self.log(&format!(
+                        "{}{}）。",
+                        tr("已自动重建 ADB 转发（", "ADB forward rebuilt ("),
+                        serial
+                    )),
+                    Err(e) => self.log_err(&format!(
+                        "{}{}",
+                        tr("自动重建 ADB 转发失败: ", "Failed to rebuild ADB forward: "),
+                        e
+                    )),
+                }
+            } else {
+                self.log(&tr(
+                    "ADB 设备未连接，无法自动重建转发。",
+                    "ADB device not connected; cannot rebuild forward automatically.",
+                ));
             }
         }
 
-        let upstream_text = if !port_ok {
-            tr(
-                "不可用（本地端口未监听）",
-                "Unavailable (local port not listening)",
-            )
-        } else {
-            match self.upstream_ok {
-                Some(true) => format!("{}（{}:{}）", tr("可用", "Available"), HEALTH_HOST, HEALTH_PORT),
-                Some(false) => format!(
-                    "{}（{}:{} TLS {}）",
-                    tr("不可用", "Unavailable"),
-                    HEALTH_HOST,
-                    HEALTH_PORT,
-                    tr("校验失败", "check failed")
-                ),
-                None => tr("检测中", "Checking"),
-            }
-        };
-
         let sys_text = system_proxy_summary();
         let (status_main, status_kind) = if self.enabled {
-            if port_ok && self.upstream_ok == Some(true) {
+            if port_ok && forwarding_to_our_port {
                 (
                     format!(
                         "{}（{}）",
-                        tr("● 已开启 · 代理链路正常", "● Enabled · proxy link healthy"),
+                        tr("● 已开启 · 转发环境正常", "● Enabled · forwarding environment OK"),
                         OUR_ADDR
                     ),
                     1u8,
                 )
-            } else if !port_ok {
-                (
-                    tr(
-                        "● 已开启 · 本地转发异常，正在自动重建…",
-                        "● Enabled · local forward issue, rebuilding automatically…",
-                    ),
-                    2u8,
-                )
             } else {
                 (
                     tr(
-                        "● 已开启 · 上游检测异常，正在自动恢复…",
-                        "● Enabled · upstream check failed, recovering automatically…",
+                        "● 已开启 · 本地转发异常，正在尝试自动重建…",
+                        "● Enabled · local forward issue, rebuilding automatically…",
                     ),
                     2u8,
                 )
@@ -2206,22 +2077,32 @@ impl Controller {
         };
 
         let detail = if is_en() {
+            if self.enabled {
+                format!(
+                    "ADB: {}    Forward: {}    Local port 127.0.0.1:8080: {}\nSystem proxy: {}",
+                    device_text,
+                    forward_text,
+                    if port_ok { "reachable" } else { "unreachable" },
+                    sys_text
+                )
+            } else {
+                format!(
+                    "ADB: {}    Forward: {}    System proxy: {}",
+                    device_text, forward_text, sys_text
+                )
+            }
+        } else if self.enabled {
             format!(
-                "ADB: {}    Forward: {}    Local port 127.0.0.1:8080: {}\nUpstream TLS: {}    System proxy: {}",
+                "ADB：{}    转发：{}    本地端口 127.0.0.1:8080：{}\n系统代理：{}",
                 device_text,
                 forward_text,
-                if port_ok { "reachable" } else { "unreachable" },
-                upstream_text,
+                if port_ok { "可连接" } else { "不可连接" },
                 sys_text
             )
         } else {
             format!(
-                "ADB：{}    转发：{}    本地端口 127.0.0.1:8080：{}\n上游 TLS：{}    系统代理：{}",
-                device_text,
-                forward_text,
-                if port_ok { "可连接" } else { "不可连接" },
-                upstream_text,
-                sys_text
+                "ADB：{}    转发：{}    系统代理：{}",
+                device_text, forward_text, sys_text
             )
         };
         let backup_path = self
@@ -2240,7 +2121,6 @@ impl Controller {
             s.backup_path = backup_path;
         }
     }
-
     pub fn tick(&mut self) {
         if self.busy {
             return;
@@ -2248,7 +2128,7 @@ impl Controller {
         if self.enabled {
             self.watchdog();
         }
-        if self.last_refresh.elapsed() >= Duration::from_secs(2) {
+        if self.last_refresh.elapsed() >= Duration::from_secs(3) {
             self.last_refresh = Instant::now();
             self.refresh_status();
         }

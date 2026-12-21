@@ -1,6 +1,6 @@
 # PhoneBridgeSwitch（手机桥接转发开关）
 
-一个 Windows 单文件小工具：自动检测手机 Every Proxy（经 USB / ADB 转发）的可用性，一键开启或关闭本机 HTTP 代理，并在异常时自动恢复系统代理，避免代理链路断掉后电脑“断网”。
+一个 Windows 单文件小工具：通过 USB / ADB 把手机 Every Proxy 的 HTTP 代理映射到本机，一键开启或关闭 Windows 系统代理，并在退出时恢复原系统代理。开启前会做一次 TLS 握手校验；开启后只检测 ADB 与本地转发环境，不做周期性 TLS 检测，也不会因临时网络抖动自动关闭代理。
 
 当前版本 v1.4.0 内置 `adb.exe` 与配套 DLL，运行时自动释放，无需在目标电脑上单独配置 ADB 环境；带自签名代码签名和嵌入式应用图标。
 
@@ -26,23 +26,24 @@
 ## 操作说明
 
 1. 双击 `PhoneBridgeSwitch.exe`。
-2. 程序启动后会立即检测：
+2. **首次使用**会弹出《用户许可协议》《隐私政策》《免责声明》《第三方开源许可》阅读窗口：必须勾选“请确认你已阅读并同意以上全部协议”，点击“同意并继续”后在二次确认弹窗中选择“是”，同意状态才会保存；点击“不同意并退出”或关闭窗口则程序退出。
+3. 同意后程序启动并刷新状态：
    - ADB 设备是否连接；
    - 是否已有 `tcp:8080 → tcp:8080` 转发；
-   - 本地端口 `127.0.0.1:8080` 是否可连接；
-   - 上游代理能否 `CONNECT mail.google.com:443` 并完成 TLS ServerHello 校验；
    - 当前 Windows 系统代理状态。
-3. 点击 **「开启代理」** 后会弹出进度窗口，依次显示：
+   未开启时每 3 秒只检查一次本地 ADB 设备、ADB 转发与系统代理状态，不探测代理端口或上游 TLS。
+4. 点击 **「开启代理」** 后会弹出进度窗口，依次显示：
    - **正在备份当前网络设置…**：把当前系统代理注册表值、`hosts` 文件、DNS/路由/WinHTTP 等网络配置快照备份到  
      `%LOCALAPPDATA%\PhoneBridgeSwitch\backups\backup-YYYYMMDD-HHMMSS\`，同时生成可一键恢复的 `restore.cmd` / `restore.ps1`；
-   - **正在开启代理…**：检测 ADB 设备 → 建立 `adb forward tcp:8080 tcp:8080` → 验证上游 TLS 链路 → 通过后才写入 Windows 系统代理。
+   - **正在检测 ADB 并建立转发…**：检测 ADB 设备 → 建立 `adb forward tcp:8080 tcp:8080`；
+   - **正在验证上游 TLS 链路…**：通过本机代理发送 `CONNECT mail.google.com:443` 并完成 TLS 握手；握手成功才写入 Windows 系统代理；握手失败则移除 ADB 转发、不修改系统代理，并弹出失败提示；
    - 进度窗口会显示备份位置；备份成功后主界面“最近备份”也会显示该路径，并可点击 **「打开备份」**。
-4. 如果手机 Every Proxy 或 VPN 不可用，TLS 校验会失败，程序不会修改 Windows 系统代理，并清理 ADB 转发，避免电脑断网。
-5. 点击 **「关闭代理并恢复」**：
+5. 开启后每 3 秒只检查 ADB、ADB 转发和本机 `127.0.0.1:8080` 端口等本地环境，不做 TLS 检测，也不会自动关闭代理；本地转发异常时会尝试自动重建 ADB 转发。若手机 Every Proxy 或手机 VPN 不可用，请检查手机端，必要时手动点击 **「关闭代理并恢复」**。
+6. 点击 **「关闭代理并恢复」**：
    - 恢复开启前的原始 Windows 系统代理设置（含原 ProxyServer / ProxyOverride / PAC）；
    - 移除 `tcp:8080` 的 ADB 转发；
    - 清除 `state.cfg` 的接管标记。
-6. **后台托盘运行**：
+7. **后台托盘运行**：
    - 点击窗口关闭按钮（X）默认只隐藏到系统托盘，代理保持运行，不会退出程序；
    - 双击托盘图标或再次运行 `PhoneBridgeSwitch.exe` 可重新显示主窗口（单实例）；
    - 必须右键托盘图标选择 **「退出并恢复代理」** 才会真正退出，并在退出前恢复原系统代理。
@@ -66,7 +67,7 @@
     ```
     版本号按数字段比较（如 `1.10.0` > `1.9.9`，允许 `v` 前缀）；清单中的下载地址只允许指向 `https://github.com/mocssd/PhoneBridgeSwitch/` 下的 HTTPS 地址，防止跳转到站外。
   - 检查到新版本时弹窗显示当前版本、最新版本、更新说明、下载地址与 SHA-256，并询问是否打开下载页面；已是最新版本或失败时给出提示并写入运行日志。HTTP(S) 请求优先走当前系统代理，失败时自动回退直连；清单大小限制 512 KB。
-- **协议与法律声明**：可查看《用户许可协议》《隐私政策》《免责声明》《第三方开源许可》；均为中英双语，随当前语言显示；v1.4 已同步更新软件名称、GitHub 仓库地址、签名证书，以及隐私政策中固定更新源与不保存自定义更新地址的说明。
+- **协议与法律声明**：可查看《用户许可协议》《隐私政策》《免责声明》《第三方开源许可》；均为中英双语，随当前语言显示；v1.4 已同步更新软件名称、GitHub 仓库地址、签名证书，以及隐私政策中固定更新源与不保存自定义更新地址的说明。首次使用时会强制弹出完整协议窗口，必须勾选确认并完成二次确认后才能进入主界面。
 - 设置窗口为居中弹出的临时对话框（760×870，固定尺寸），关闭 × 或 **「关闭」** 返回主界面；未保存的修改不会生效。
 
 ## 窗口与界面说明
@@ -97,15 +98,15 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\restore.ps1
 
 脚本会先结束正在运行的 `PhoneBridgeSwitch` 进程，再恢复代理注册表、刷新 WinINET，并请求管理员权限恢复 `hosts`。如只需恢复系统代理，可加 `-SkipHosts -NoPause` 跳过 `hosts` 且不等待按键。
 
-## 自动检测与自动恢复逻辑
+## 检测与恢复逻辑
 
-- **开启前 TLS 验证**：先完成 ADB 转发，向代理发送 `CONNECT mail.google.com:443`，再发送 TLS ClientHello 并等待有效 TLS ServerHello；只有 `CONNECT 200` 但后续 TLS 被关闭/失败（如手机 VPN 未开）会判定为不可用，不会误判“链路正常”。
-- **运行时监控**：开启后周期性检测本地端口和 TLS 健康状态。
-- **自动重建转发**：发现 `127.0.0.1:8080` 不可连接时，自动尝试重新执行 `adb forward`。
-- **失败自动回退**：连续 2 次 TLS 健康检查失败时，自动关闭代理、恢复原系统代理并移除 ADB 转发，避免 Windows 因为代理指向失效端口而整体断网。
+- **开启前校验一次 TLS**：点击开启代理时，在备份与 ADB 转发完成后发送一次 `CONNECT mail.google.com:443` / TLS ClientHello；握手成功才写入 Windows 系统代理，失败则清理 ADB 转发并提示，不接管系统代理。
+- **开启后不检测 TLS、不自动关闭**：运行时每 3 秒只检查 ADB、ADB 转发与本机 127.0.0.1:8080 端口等本地环境；不再周期性探测上游 TLS，也不会因为 TLS 健康检查失败自动关闭代理。
+- **开启前 3 秒 ADB 检测**：未开启时每 3 秒只查询 ADB 设备、ADB 转发与 Windows 系统代理状态，不访问外网。
+- **本地环境异常自动重建**：开启后若本机转发端口不可连接或转发不存在，会尝试重建 `adb forward tcp:8080 tcp:8080`，但不会自动关闭系统代理。
 - **退出自动恢复**：从托盘菜单“退出并恢复代理”退出时恢复原系统代理。
 - **异常退出恢复**：若程序被强制结束、断电或崩溃，下次打开时会读取 `%LOCALAPPDATA%\PhoneBridgeSwitch\state.cfg` 中的备份并自动恢复原系统代理。
-- **尊重手动修改**：运行中如果你手动关闭或修改了 Windows 系统代理，程序会停止自动接管、清理自己创建的 ADB 转发，不会覆盖你的手动设置。
+- **尊重手动修改**：运行中如果你手动关闭或修改了 Windows 系统代理，程序会停止接管、清理自己创建的 ADB 转发，不会覆盖你的手动设置。
 
 ## 日志记录
 
@@ -129,7 +130,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\restore.ps1
 
 ## 文件与构建
 
-- 源码：`PhoneBridgeSwitch/src/main.rs`（Win32 界面/托盘/进度/设置/登录/法律查看窗口、主题与重绘）、`PhoneBridgeSwitch/src/backend.rs`（备份、内置 ADB、TLS 检测、控制器、日志/备份保留上限清理）、`PhoneBridgeSwitch/src/settings.rs`（设置 INI 持久化、密码哈希、国际化、存储限额）、`PhoneBridgeSwitch/src/legal.rs`（中英双语法律文本）、`PhoneBridgeSwitch/src/update.rs`（手动检查更新：固定仓库清单、WinHTTP 请求、清单解析、版本比较与下载地址校验）
+- 源码：`PhoneBridgeSwitch/src/main.rs`（Win32 界面/托盘/进度/设置/登录/首次使用协议弹窗/法律查看窗口、主题与重绘）、`PhoneBridgeSwitch/src/backend.rs`（备份、内置 ADB、控制器、日志/备份保留上限清理）、`PhoneBridgeSwitch/src/settings.rs`（设置 INI 持久化、密码哈希、国际化、存储限额）、`PhoneBridgeSwitch/src/legal.rs`（中英双语法律文本）、`PhoneBridgeSwitch/src/update.rs`（手动检查更新：固定仓库清单、WinHTTP 请求、清单解析、版本比较与下载地址校验）
 - 内置 ADB 素材：`PhoneBridgeSwitch/vendor/adb/adb.exe`、`AdbWinApi.dll`、`AdbWinUsbApi.dll`（编译时通过 `include_bytes!` 嵌入 exe，运行时只使用这一来源）
 - 更新清单：`PhoneBridgeSwitch/update.json`（固定由项目仓库 `main` 分支提供）
 - 图标资源：`PhoneBridgeSwitch/assets/app-icon.ico`（多尺寸 16–256）
@@ -159,10 +160,9 @@ pwsh -File .\signing\sign.ps1
 
 `cargo test` 覆盖：
 
-- `CONNECT` 返回 `200` 后隧道被关闭（模拟 VPN 未开）时必须判定失败；
-- `CONNECT 502` 必须判定失败；
-- 收到真实样式的 TLS ServerHello 时必须判定成功；
-- TLS ClientHello 必须包含 SNI `mail.google.com`；
 - 网络备份必须生成全部预期文件且恢复脚本无未替换占位符；
 - 内置 ADB 三个文件均已嵌入；
-- SHA-256 已知向量与密码“设置—校验—错误密码拒绝”往返（`settings.rs`）。
+- SHA-256 已知向量与密码“设置—校验—错误密码拒绝”往返（`settings.rs`）；
+- 首次使用协议同意状态默认关闭且可正确持久化（`settings.rs`）；
+- 本地转发 TLS ClientHello 构造与 CONNECT 响应解析（`backend.rs`，共 4 项）；
+- 更新清单固定仓库地址、下载地址白名单、版本比较与清单解析（`update.rs`）。
