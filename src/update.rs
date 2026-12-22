@@ -5,6 +5,8 @@ use winreg::enums::{HKEY_CURRENT_USER, KEY_READ};
 
 pub const DEFAULT_UPDATE_URL: &str =
     "https://raw.githubusercontent.com/mocssd/PhoneBridgeSwitch/main/update.json";
+pub const REPO_URL: &str = "https://github.com/mocssd/PhoneBridgeSwitch";
+pub const RELEASES_URL: &str = "https://github.com/mocssd/PhoneBridgeSwitch/releases";
 const MAX_MANIFEST_BYTES: usize = 512 * 1024;
 const ALLOWED_DOWNLOAD_PATH_PREFIX: &str = "/mocssd/phonebridgeswitch/";
 
@@ -240,6 +242,14 @@ pub fn is_allowed_download_url(url: &str) -> bool {
         return false;
     }
     lower.starts_with(ALLOWED_DOWNLOAD_PATH_PREFIX)
+}
+
+/// Links the update notice is allowed to open in the default browser.
+/// Besides release asset URLs, the project repository and release pages are
+/// accepted; anything outside the project's GitHub namespace is rejected.
+pub fn is_allowed_update_link(url: &str) -> bool {
+    let url = url.trim();
+    url.trim_end_matches('/').eq_ignore_ascii_case(REPO_URL) || is_allowed_download_url(url)
 }
 
 fn parse_manifest(current: &str, text: &str) -> Result<UpdateCheck, String> {
@@ -722,6 +732,19 @@ mod tests {
         assert!(!is_allowed_download_url(
             "https://github.com/mocssd/PhoneBridgeSwitch/a\nb/PhoneBridgeSwitch.exe"
         ));
+    }
+
+    #[test]
+    fn update_notice_links_are_limited_to_project_github_pages() {
+        assert_eq!(REPO_URL, "https://github.com/mocssd/PhoneBridgeSwitch");
+        assert!(is_allowed_update_link(REPO_URL));
+        assert!(is_allowed_update_link("https://github.com/mocssd/PhoneBridgeSwitch/"));
+        assert!(is_allowed_update_link(RELEASES_URL));
+        assert!(is_allowed_update_link(REPO_ASSET));
+        assert!(!is_allowed_update_link("https://github.com/mocssd/PhoneBridgeSwitch.evil"));
+        assert!(!is_allowed_update_link("https://example.com/mocssd/PhoneBridgeSwitch"));
+        assert!(!is_allowed_update_link("javascript:alert(1)"));
+        assert!(!is_allowed_update_link(""));
     }
 
     #[test]

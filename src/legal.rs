@@ -30,7 +30,7 @@ pub fn legal_text(kind: u8) -> &'static str {
 
 const EULA_ZH: &str = r#"PhoneBridgeSwitch 用户许可协议（EULA）
 
-版本：1.4　生效日期：2026-12-19
+版本：1.5　生效日期：2026-12-21
 
 1. 许可授予
 在您遵守本协议的前提下，开发者授予您一项有限的、非独占的、不可转让的许可，允许您在个人设备或经授权的内部环境中安装、运行和使用 PhoneBridgeSwitch，并为调试、兼容或合法合规的本地代理共享目的进行必要配置。若代码仓库中另行附带开源许可证（如 LICENSE 文件），则代码部分的具体授权以该许可证为准。
@@ -39,7 +39,7 @@ const EULA_ZH: &str = r#"PhoneBridgeSwitch 用户许可协议（EULA）
 您承诺不会：
 （1）将本软件用于任何违反适用法律、法规、规章或网络运营者规则的行为；
 （2）未经授权访问、干扰、破坏他人计算机、网络、账号或数据，或绕过网络认证、计费、审计及安全控制；
-（3）利用本软件建立、提供或使用非法国际联网信道，或从事任何规避监管的活动；
+（3）违反您所在地关于网络访问、代理服务、国际联网、数据保护、制裁或出口管制的适用法律法规；如您位于中国大陆境内，不得利用本软件建立、提供或使用非法国际联网信道，或从事任何规避监管的活动；
 （4）移除、篡改本软件的版权、许可、免责声明等权利标识，或冒充开发者/官方版本进行发布、销售或背书；
 （5）在未经设备所有人许可的情况下，在他人的电脑或手机上操作 ADB、系统代理、hosts 等配置。
 
@@ -59,17 +59,17 @@ const EULA_ZH: &str = r#"PhoneBridgeSwitch 用户许可协议（EULA）
 如您违反本协议任何条款，本许可自动终止。终止后您应停止使用本软件并删除全部副本。终止不影响违约前已产生的责任。
 
 8. 适用法律与争议解决
-本协议适用中华人民共和国法律（为本协议之目的，不包括香港、澳门特别行政区及台湾地区法律，且排除冲突规范）。因本协议或本软件产生的争议，双方应先友好协商；协商不成的，提交开发者所在地有管辖权的人民法院处理。若您所在地的消费者保护法律另有强制性规定，从其规定。
+本协议适用中华人民共和国大陆地区法律（为本协议之目的，不包括香港特别行政区、澳门特别行政区及台湾地区法律，并排除冲突规范），但您惯常居住地或营业地法律中关于消费者保护、数据保护、隐私、劳动及其他不得通过合同排除或限制的强制性规定，在该等强制性规定适用的范围内优先适用。因本协议或本软件产生的争议，双方应先友好协商；协商不成的，任何一方均可向依法有管辖权的法院提起诉讼。本条不排除或限制您依据强制性法律规定向有管辖权的法院寻求救济的权利。
 
 9. 其他
 本协议任何条款被认定无效或不可执行，不影响其余条款的效力。开发者可能随版本更新调整本协议，更新后的文本随新版本提供；如您继续使用，视为接受更新后的条款。如您不同意本协议，请停止使用并删除本软件。
 
 10. 提示
-本协议不构成法律意见；如涉及商业发布、境内运营或跨境服务，请在使用或分发前咨询专业律师。"#;
+本协议不构成法律意见；如涉及商业发布、公开分发或跨境服务，请在使用或分发前咨询专业律师。"#;
 
 const EULA_EN: &str = r#"PhoneBridgeSwitch End User License Agreement (EULA)
 
-Version: 1.4  Effective date: 2026-12-19
+Version: 1.5  Effective date: 2026-12-21
 
 1. License Grant
 Subject to your compliance with this Agreement, the developer grants you a limited, non-exclusive, non-transferable license to install, run and use PhoneBridgeSwitch on your personal devices or in an authorized internal environment, and to configure it for debugging, compatibility testing, or lawful local proxy sharing. Where the source repository includes an open-source license (such as a LICENSE file), the license terms of that file govern the source code.
@@ -78,7 +78,7 @@ Subject to your compliance with this Agreement, the developer grants you a limit
 You agree not to:
 (1) use the Software in violation of applicable laws, regulations, rules or network operator policies;
 (2) access, disrupt or damage computers, networks, accounts or data without authorization, or bypass network authentication, billing, auditing or security controls;
-(3) use the Software to establish, provide or use unlawful international network channels, or to evade regulatory supervision;
+(3) violate applicable laws or regulations of your location concerning network access, proxy services, international networking, data protection, sanctions or export controls; if you are located in mainland China, you must not use the Software to establish, provide or use unlawful international network channels or to evade regulatory supervision;
 (4) remove or alter copyright, license or disclaimer notices, or publish, sell or endorse the Software as an official or developer-authorized product;
 (5) operate ADB, system proxy or hosts settings on any computer or phone without the owner's permission.
 
@@ -98,17 +98,17 @@ TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE DEVELOPER SHALL NOT BE LI
 This license terminates automatically if you breach any term of this Agreement. Upon termination you must stop using the Software and delete all copies. Termination does not affect liability accrued before the breach.
 
 8. Governing Law and Disputes
-This Agreement is governed by the laws of the People's Republic of China (excluding, for purposes of this Agreement, the laws of Hong Kong SAR, Macao SAR and Taiwan, and excluding conflict-of-law rules). Disputes shall first be resolved through friendly negotiation; failing that, they shall be submitted to the competent people's court at the developer's place of residence. Mandatory consumer protection rules of your place of residence prevail where applicable.
+This Agreement is governed by the laws of the mainland region of the People's Republic of China (excluding, for purposes of this Agreement, the laws of Hong Kong SAR, Macao SAR and Taiwan, and excluding conflict-of-law rules), except that mandatory provisions of the law of your habitual residence or place of business concerning consumer protection, data protection, privacy, employment or other matters that cannot be excluded or limited by contract shall prevail to the extent they apply. Disputes shall first be resolved through friendly negotiation; failing that, either party may bring an action before a court of competent jurisdiction. Nothing in this section excludes or limits any right you may have to seek relief from a court of competent jurisdiction under mandatory law.
 
 9. Miscellaneous
 If any provision is held invalid or unenforceable, the remaining provisions remain in effect. The developer may update this Agreement with new versions; continued use after an update constitutes acceptance. If you do not agree, stop using the Software and delete it.
 
 10. Notice
-This Agreement is not legal advice. If you intend to distribute the Software commercially or operate it as a service, consult a qualified lawyer first."#;
+This Agreement is not legal advice. If you intend to distribute the Software commercially, make it publicly available or operate it across borders, consult a qualified lawyer first."#;
 
 const PRIVACY_ZH: &str = r#"PhoneBridgeSwitch 用户隐私协议
 
-版本：1.4　生效日期：2026-12-19
+版本：1.5　生效日期：2026-12-21
 
 1. 概述
 PhoneBridgeSwitch 是一款在您的 Windows 电脑上运行的本地网络辅助工具，用于通过 USB/ADB 将本机端口转发到手机上的 HTTP 代理，并按需切换 Windows 系统代理。我们高度重视您的隐私：本软件不设服务器账号体系，不收集、不上传、不出售您的个人信息，也不包含广告 SDK 或行为统计 SDK。
@@ -147,7 +147,7 @@ PhoneBridgeSwitch 是一款在您的 Windows 电脑上运行的本地网络辅�
 
 const PRIVACY_EN: &str = r#"PhoneBridgeSwitch Privacy Policy
 
-Version: 1.4  Effective date: 2026-12-19
+Version: 1.5  Effective date: 2026-12-21
 
 1. Overview
 PhoneBridgeSwitch is a local network utility for Windows that forwards a local port over USB/ADB to an HTTP proxy running on your phone and switches the Windows system proxy when requested. We respect your privacy. The Software has no server-side account system, does not collect, upload or sell personal information, and contains no advertising or analytics SDKs.
@@ -186,17 +186,19 @@ For questions, use the project repository's Issue tracker (do not paste personal
 
 const DISCLAIMER_ZH: &str = r#"PhoneBridgeSwitch 免责声明
 
-版本：1.4　生效日期：2026-12-19
+版本：1.5　生效日期：2026-12-21
 
 1. 工具性质
 本软件是一款本地网络辅助工具，仅用于通过 USB/ADB 在本机与您已获授权的手机之间转发 HTTP 代理端口，并辅助切换/恢复 Windows 系统代理。本软件不提供 VPN 服务、不提供代理服务器、网络节点、订阅或任何跨境联网通道，不包含加密伪装、流量混淆或绕过网络监管的专门功能。
 
 2. 合法合规使用
-您应遵守《中华人民共和国网络安全法》《数据安全法》《个人信息保护法》《计算机信息网络国际联网管理暂行规定》及其他适用法律法规和网络运营者规则。您不得利用本软件：
-（1）擅自建立、使用非法国际联网信道或从事其他规避监管的行为；
-（2）未经授权访问、扫描、干扰、控制他人网络、系统、设备或数据；
-（3）绕过校园网、单位网络或运营商的身份认证、计费、审计与安全管理；
-（4）从事网络攻击、传播恶意程序、侵犯他人隐私或知识产权等违法活动。
+您应自行判断并遵守适用于您本人及您所在地的全部法律、法规、监管要求和网络运营者规则；不同国家和地区的要求可能不同，包括但不限于：
+（1）如您位于中国大陆境内，应遵守《中华人民共和国网络安全法》《中华人民共和国数据安全法》《中华人民共和国个人信息保护法》《计算机信息网络国际联网管理暂行规定》等适用法律法规，不得利用本软件擅自建立、使用非法国际联网信道或从事其他规避监管的行为；
+（2）如您位于中国大陆境外，应遵守当地关于网络访问、代理服务、数据保护、隐私、计算机使用、制裁及出口管制的适用法律法规，不得以违反当地法律或侵犯第三方合法权益的方式使用本软件；
+（3）在任何法域，您均不得利用本软件：
+　　• 未经授权访问、扫描、干扰、控制他人网络、系统、设备或数据；
+　　• 绕过校园网、单位网络或运营商的身份认证、计费、审计与安全管理；
+　　• 从事网络攻击、传播恶意程序、侵犯他人隐私或知识产权等违法活动。
 在单位、学校或其他受管网络中，请先取得网络管理方许可。
 
 3. 使用风险自担
@@ -216,17 +218,19 @@ const DISCLAIMER_ZH: &str = r#"PhoneBridgeSwitch 免责声明
 
 const DISCLAIMER_EN: &str = r#"PhoneBridgeSwitch Disclaimer
 
-Version: 1.4  Effective date: 2026-12-19
+Version: 1.5  Effective date: 2026-12-21
 
 1. Nature of the Tool
 This Software is a local network utility that only forwards an HTTP proxy port between your own Windows PC and an authorized phone over USB/ADB, and helps switch/recover the Windows system proxy. It does not provide a VPN service, proxy server, network nodes, subscriptions or any cross-border network channel, and contains no dedicated encryption obfuscation, traffic masquerading or regulatory-evasion features.
 
 2. Lawful and Compliant Use
-You must comply with applicable laws and regulations (including the Cybersecurity Law, Data Security Law, Personal Information Protection Law and regulations on computer information networks and international networking) and network operator policies. You must not use the Software to:
-(1) establish or use unlawful international network channels or evade regulatory supervision;
-(2) access, scan, disrupt or control networks, systems, devices or data without authorization;
-(3) bypass authentication, billing, auditing or security management of campus, corporate or carrier networks;
-(4) conduct network attacks, distribute malware, or infringe privacy or intellectual property rights.
+You must independently determine and comply with all laws, regulations, regulatory requirements and network operator policies applicable to you and your location; requirements vary by country or region, including without limitation:
+(1) if you are located in mainland China, you must comply with the Cybersecurity Law of the People's Republic of China, the Data Security Law, the Personal Information Protection Law, the provisions on the administration of international networking of computer information networks and other applicable laws and regulations, and must not use the Software to establish or use unlawful international network channels or to evade regulatory supervision;
+(2) if you are located outside mainland China, you must comply with applicable local laws and regulations concerning network access, proxy services, data protection, privacy, computer use, sanctions and export controls, and must not use the Software in violation of local law or the lawful rights of third parties;
+(3) in any jurisdiction, you must not use the Software to:
+    - access, scan, disrupt or control networks, systems, devices or data without authorization;
+    - bypass authentication, billing, auditing or security management of campus, corporate or carrier networks;
+    - conduct network attacks, distribute malware, or infringe privacy or intellectual property rights.
 In managed networks (workplace, school, etc.), obtain permission from the network administrator first.
 
 3. Assumption of Risk
@@ -246,7 +250,7 @@ This Disclaimer is not legal advice and does not exclude or limit liability that
 
 const THIRD_PARTY_ZH: &str = r#"PhoneBridgeSwitch 第三方组件与开源许可说明
 
-版本：1.4　生效日期：2026-12-19
+版本：1.5　生效日期：2026-12-21
 
 本软件在开发和分发过程中使用了以下第三方组件与开源软件。各组件的版权与许可归其各自作者所有；本说明不改变其原始许可条款。
 
@@ -277,7 +281,7 @@ Every Proxy、Android、Google、X、Windows 等名称、图标和商标归其�
 
 const THIRD_PARTY_EN: &str = r#"PhoneBridgeSwitch Third-Party Components & Licenses
 
-Version: 1.4  Effective date: 2026-12-19
+Version: 1.5  Effective date: 2026-12-21
 
 This Software uses the following third-party and open-source components. Copyright and license rights remain with their respective authors; this notice does not modify their original terms.
 

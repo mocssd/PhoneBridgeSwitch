@@ -2,7 +2,7 @@
 
 一个 Windows 单文件小工具：通过 USB / ADB 把手机 Every Proxy 的 HTTP 代理映射到本机，一键开启或关闭 Windows 系统代理，并在退出时恢复原系统代理。开启前会做一次 TLS 握手校验；开启后只检测 ADB 与本地转发环境，不做周期性 TLS 检测，也不会因临时网络抖动自动关闭代理。
 
-当前版本 v1.4.0 内置 `adb.exe` 与配套 DLL，运行时自动释放，无需在目标电脑上单独配置 ADB 环境；带自签名代码签名和嵌入式应用图标。
+当前版本 v1.5.0 内置 `adb.exe` 与配套 DLL，运行时自动释放，无需在目标电脑上单独配置 ADB 环境；带自签名代码签名和嵌入式应用图标。
 
 ## 界面显示的代理地址
 
@@ -63,11 +63,11 @@
   - 更新源固定为项目 GitHub 仓库根目录的 `update.json`：`https://raw.githubusercontent.com/mocssd/PhoneBridgeSwitch/main/update.json`。应用内不提供可编辑的更新地址，设置里只显示固定来源说明；旧版 `settings.ini` 中的自定义地址会被忽略，并在下次保存时移除。
   - 固定清单为 JSON，由维护者在发布新版本时同步更新：
     ```json
-    {"version":"1.4.0","url":"https://github.com/mocssd/PhoneBridgeSwitch/releases/download/V1.4.0/PhoneBridgeSwitch.exe","notes":"更新说明","sha256":"签名后 exe 的 SHA-256"}
+    {"version":"1.5.0","url":"https://github.com/mocssd/PhoneBridgeSwitch/releases/download/V1.5.0/PhoneBridgeSwitch.exe","notes":"更新说明","sha256":"签名后 exe 的 SHA-256"}
     ```
     版本号按数字段比较（如 `1.10.0` > `1.9.9`，允许 `v` 前缀）；清单中的下载地址只允许指向 `https://github.com/mocssd/PhoneBridgeSwitch/` 下的 HTTPS 地址，防止跳转到站外。
-  - 检查到新版本时弹窗显示当前版本、最新版本、更新说明、下载地址与 SHA-256，并询问是否打开下载页面；已是最新版本或失败时给出提示并写入运行日志。HTTP(S) 请求优先走当前系统代理，失败时自动回退直连；清单大小限制 512 KB。
-- **协议与法律声明**：可查看《用户许可协议》《隐私政策》《免责声明》《第三方开源许可》；均为中英双语，随当前语言显示；v1.4 已同步更新软件名称、GitHub 仓库地址、签名证书，以及隐私政策中固定更新源与不保存自定义更新地址的说明。首次使用时会强制弹出完整协议窗口，必须勾选确认并完成二次确认后才能进入主界面。
+  - 检查到新版本时弹出**内置更新提醒窗口**，显示当前版本、最新版本、更新内容、SHA-256、风险免责声明、GitHub 仓库链接与已构建版本链接；**只提醒、不自动更新**，不会自动下载、替换或安装任何文件。两个 GitHub 链接可直接点击，也可点击“确认并前往 GitHub”后由默认浏览器打开；点击“暂不更新”、关闭按钮或窗口只关闭提醒。弹窗文案中英双语，随当前语言显示，并建议更新前自行拉取源码审计后自行构建，也可选择直接下载作者已构建并签名的版本。已是最新版本或失败时给出提示并写入运行日志。HTTP(S) 请求优先走当前系统代理，失败时自动回退直连；清单大小限制 512 KB。
+- **协议与法律声明**：可查看《用户许可协议》《隐私政策》《免责声明》《第三方开源许可》；均为中英双语，随当前语言显示；v1.4 起同步软件名称、GitHub 仓库地址、签名证书与固定更新源说明；法律文本 v1.5（2026-12-21）进一步细化国际适用范围：EULA 适用法保留中国大陆法律为主，同时明确境外用户所在地消费者保护、数据保护、隐私、劳动等强制性规定优先适用，并改为向依法有管辖权的法院起诉；免责声明按中国大陆境内/境外分别列明合规义务，并保留所有法域共同禁止的行为清单。首次使用时会强制弹出完整协议窗口，必须勾选确认并完成二次确认后才能进入主界面。
 - 设置窗口为居中弹出的临时对话框（760×870，固定尺寸），关闭 × 或 **「关闭」** 返回主界面；未保存的修改不会生效。
 
 ## 窗口与界面说明
@@ -137,7 +137,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\restore.ps1
 - 资源脚本：`PhoneBridgeSwitch/app.rc`（应用图标 + 版本信息）
 - 构建脚本：`PhoneBridgeSwitch/build.rs`（自动调用 Windows SDK `rc.exe` 编译并嵌入资源）
 - 配置：`PhoneBridgeSwitch/Cargo.toml`
-- 已编译并签名程序：`PhoneBridgeSwitch.exe`（Windows x64 GUI，带图标，单文件约 9.5 MB，含内置 ADB，v1.4.0）
+- 已编译并签名程序：`PhoneBridgeSwitch.exe`（Windows x64 GUI，带图标，单文件约 9.5 MB，含内置 ADB，v1.5.0）
 - 代码签名证书：`signing/PhoneBridgeSwitch-CodeSigning.cer`（本机当前用户自签名证书，RSA 3072 / SHA-256，有效期至 2031-12-19）
 - 重新签名脚本：`signing/sign.ps1`
 - 状态与备份文件：`%LOCALAPPDATA%\PhoneBridgeSwitch\state.cfg`、`%LOCALAPPDATA%\PhoneBridgeSwitch\backups\`、`%LOCALAPPDATA%\PhoneBridgeSwitch\logs\`、`%LOCALAPPDATA%\PhoneBridgeSwitch\adb\37.0.3\`
@@ -165,4 +165,4 @@ pwsh -File .\signing\sign.ps1
 - SHA-256 已知向量与密码“设置—校验—错误密码拒绝”往返（`settings.rs`）；
 - 首次使用协议同意状态默认关闭且可正确持久化（`settings.rs`）；
 - 本地转发 TLS ClientHello 构造与 CONNECT 响应解析（`backend.rs`，共 4 项）；
-- 更新清单固定仓库地址、下载地址白名单、版本比较与清单解析（`update.rs`）。
+- 更新清单固定仓库地址、下载地址与更新提示链接白名单、版本比较与清单解析（`update.rs`）；内置更新提醒文案（`main.rs`）。

@@ -1,6 +1,6 @@
 {
-  "version": "1.4.0",
-  "url": "https://github.com/mocssd/PhoneBridgeSwitch/releases/download/V1.4.0/PhoneBridgeSwitch.exe",
-  "notes": "更名为 PhoneBridgeSwitch 并启用全新代码签名证书；同步更新固定仓库地址、内置 ADB 单来源与旧配置兼容处理。",
-  "sha256": "3AAB1F97281FDFFB741D5995C293F8B46237BFCC75E5813D14C4265B833FF039"
+  "version": "1.5.0",
+  "url": "https://github.com/mocssd/PhoneBridgeSwitch/releases/download/V1.5.0/PhoneBridgeSwitch.exe",
+  "notes": "检查更新改为内置提醒弹窗，仅提醒不自动更新；展示最新/当前版本、更新内容、风险与免责声明、GitHub 仓库与新版本链接及 SHA-256。用户许可协议与免责声明升级至 v1.5，细化国际适用范围与强制性法律保护。",
+  "sha256": "CC34D467BD9945AB598826859F0BEE73FD6FD1BC62BE0825C7844EA3EDE598C9"
 }
