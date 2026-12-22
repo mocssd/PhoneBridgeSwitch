@@ -1,0 +1,64 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-build:
+    name: Windows x64 build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Prepare Rust toolchain
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Test and build
+        shell: pwsh
+        run: |
+          cargo test --locked
+          cargo build --release --locked
+
+      - name: Package unsigned build artifacts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item 'target\release\PhoneBridgeSwitch.exe' 'dist\PhoneBridgeSwitch.exe' -Force
+          git archive --format=zip --output 'dist\PhoneBridgeSwitch-source.zip' HEAD
+          if (-not (Test-Path 'dist\PhoneBridgeSwitch.exe')) { throw 'Missing built executable' }
+          if (-not (Test-Path 'dist\PhoneBridgeSwitch-source.zip')) { throw 'Missing source archive' }
+          $lines = foreach ($file in (Get-ChildItem 'dist' -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | Sort-Object Name)) {
+            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($file.Name)"
+          }
+          $lines | Set-Content -LiteralPath 'dist\SHA256SUMS.txt' -Encoding ascii
+          Get-ChildItem 'dist' -File | Select-Object Name, Length
+          Get-Content -LiteralPath 'dist\SHA256SUMS.txt'
+
+      - name: Upload unsigned artifacts
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: PhoneBridgeSwitch-windows-x64-unsigned
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14

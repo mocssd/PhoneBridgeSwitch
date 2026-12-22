@@ -114,12 +114,34 @@ pwsh -File .\signing\sign.ps1
 - 自签名证书仅在本机受信任，其他电脑可能仍会提示未知发布者；正式分发建议改用可信的公共代码签名证书。
 - `cargo test` 当前包含 27 项单元测试，覆盖备份与恢复脚本、内置 ADB、设置与密码、TLS 握手校验、更新清单与链接校验等。
 
+### 自动构建与源码获取
+
+每次推送 `main` 或手动触发 `Build` 工作流时，GitHub Actions 会在 Windows 环境自动执行 `cargo test --locked` 和 `cargo build --release --locked`，并上传未签名构建产物：
+
+- 自动构建记录与下载：<https://github.com/mocssd/PhoneBridgeSwitch/actions/workflows/build.yml>
+- 每次构建的 `PhoneBridgeSwitch-windows-x64-unsigned` 产物包含 `PhoneBridgeSwitch.exe`、`PhoneBridgeSwitch-source.zip`（当前提交的源码包）和 `SHA256SUMS.txt`。
+- 自动构建产物不包含作者代码签名，也不替代 Release 页面中由作者签名的正式版本；下载后请先核对 `SHA256SUMS.txt`，并自行判断是否使用。
+- 手动触发构建需要仓库写权限。外部贡献者可在自己的 fork 中运行该工作流，或通过 Issue / Pull Request 参与。
+- 自动构建产物默认保留 14 天，过期后可从同一次工作流的源码重新构建。
+
+使用 Git 拉取最新源码并自行构建：
+
+```powershell
+git clone https://github.com/mocssd/PhoneBridgeSwitch.git
+cd PhoneBridgeSwitch
+git pull
+cargo test --locked
+cargo build --release --locked
+```
+
+不安装 Git 时可直接下载最新源码 ZIP：<https://github.com/mocssd/PhoneBridgeSwitch/archive/refs/heads/main.zip>
+
 ### 仓库与版本
 
 - 仓库：<https://github.com/mocssd/PhoneBridgeSwitch>
 - 发布页：<https://github.com/mocssd/PhoneBridgeSwitch/releases>
 - 更新清单：<https://raw.githubusercontent.com/mocssd/PhoneBridgeSwitch/main/update.json>
-- 仓库暂未附带开源许可证文件，默认保留所有权利。欢迎通过 Issue 反馈问题或提交 Pull Request，作者保留审查、拒绝或删除任何贡献的权利；提交贡献即表示同意作者按本项目条款使用、修改和分发该贡献。
+- 仓库公开可见，允许使用 Git 拉取或下载源码用于查看、审计和本地构建。仓库暂未附带开源许可证文件，默认保留所有权利。欢迎通过 Issue 反馈问题或提交 Pull Request，作者保留审查、拒绝或删除任何贡献的权利；提交贡献即表示同意作者按本项目条款使用、修改和分发该贡献。
 
 ---
 
@@ -235,9 +257,31 @@ pwsh -File .\signing\sign.ps1
 - The self-signed certificate is trusted only on the local machine; other computers may still show an unknown publisher warning. Use a trusted public code-signing certificate for public distribution.
 - `cargo test` currently contains 27 unit tests covering backups and restore scripts, bundled ADB, settings and passwords, TLS handshake verification, update manifest and link validation.
 
+### Automated Builds and Source
+
+On every push to `main` or manual dispatch of the `Build` workflow, GitHub Actions runs `cargo test --locked` and `cargo build --release --locked` on Windows and uploads unsigned artifacts:
+
+- Workflow runs and downloads: <https://github.com/mocssd/PhoneBridgeSwitch/actions/workflows/build.yml>
+- Each run's `PhoneBridgeSwitch-windows-x64-unsigned` artifact contains `PhoneBridgeSwitch.exe`, `PhoneBridgeSwitch-source.zip` (source for that commit) and `SHA256SUMS.txt`.
+- Automated artifacts are not code-signed by the author and do not replace the signed release on the Releases page. Verify `SHA256SUMS.txt` before use and decide for yourself whether to run them.
+- Manual dispatch requires write access to this repository. External contributors can run the workflow in their own fork or participate through Issues and pull requests.
+- Artifacts are kept for 14 days by default; after that the same workflow can be re-run from source.
+
+Pull the latest source with Git and build locally:
+
+```powershell
+git clone https://github.com/mocssd/PhoneBridgeSwitch.git
+cd PhoneBridgeSwitch
+git pull
+cargo test --locked
+cargo build --release --locked
+```
+
+Without Git, download the latest source ZIP: <https://github.com/mocssd/PhoneBridgeSwitch/archive/refs/heads/main.zip>
+
 ### Repository and Releases
 
 - Repository: <https://github.com/mocssd/PhoneBridgeSwitch>
 - Releases: <https://github.com/mocssd/PhoneBridgeSwitch/releases>
 - Update manifest: <https://raw.githubusercontent.com/mocssd/PhoneBridgeSwitch/main/update.json>
-- No open-source license file is currently included; all rights are reserved by default. Issues and pull requests are welcome. The author may review, reject or remove any contribution, and by submitting a contribution you agree that the author may use, modify and distribute it under this project's terms.
+- The repository is public and source may be pulled with Git or downloaded for review, auditing and local builds. No open-source license file is currently included; all rights are reserved by default. Issues and pull requests are welcome. The author may review, reject or remove any contribution, and by submitting a contribution you agree that the author may use, modify and distribute it under this project's terms.
