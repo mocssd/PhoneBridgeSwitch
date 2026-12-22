@@ -1,148 +1,106 @@
-# PhoneBridgeSwitch（手机桥接转发开关）
+# PhoneBridgeSwitch
 
-一个 Windows 单文件小工具：通过 USB / ADB 把手机 Every Proxy 的 HTTP 代理映射到本机，一键开启或关闭 Windows 系统代理，并在退出时恢复原系统代理。开启前会做一次 TLS 握手校验；开启后只检测 ADB 与本地转发环境，不做周期性 TLS 检测，也不会因临时网络抖动自动关闭代理。
+[中文](#中文) | [English](#english)
 
-当前版本 v1.5.0 内置 `adb.exe` 与配套 DLL，运行时自动释放，无需在目标电脑上单独配置 ADB 环境；带自签名代码签名和嵌入式应用图标。
+## 中文
 
-## 界面显示的代理地址
+PhoneBridgeSwitch（手机桥接转发开关）是一个 Windows 桌面小工具：通过 USB 数据线连接手机，使用 ADB 将手机上 Every Proxy 的 HTTP 代理端口转发到本机 `127.0.0.1:8080`，并一键切换或恢复 Windows 系统代理。
+
+当前版本：**v1.5.0**
+
+### 主要功能
+
+- 使用内置 ADB，无需单独安装或配置平台工具。
+- 开启前备份当前网络设置，关闭或异常退出后自动恢复原系统代理。
+- 开启代理时做一次上游 TLS 握手校验；校验失败不会接管系统代理。
+- 运行期间只检测 ADB、本地转发端口与系统代理状态，不周期性探测上游 TLS，也不会因网络抖动自动关闭代理。
+- 支持中英文界面、浅色/深色主题、本地账户密码、日志轮转与备份数量限制。
+- 后台托盘运行，单实例；关闭主窗口不退出代理。
+- 手动检查更新，发现新版本时仅弹出提醒，不自动下载、替换或安装任何文件。
+
+### 使用前准备
+
+1. 在手机上打开 Every Proxy，进入 **HTTP Proxy**，确认监听地址为 `0.0.0.0`、端口为 `8080`。
+2. 用 USB 数据线连接手机与电脑，在手机上开启 **USB 调试**，并允许本机调试授权。
+3. 如需通过手机网络访问境外服务，请保持手机端 VPN 开启。Every Proxy 发起的出站连接会使用手机 VPN。
+4. ADB 仅使用程序内置版本：首次运行会释放到 `%LOCALAPPDATA%\PhoneBridgeSwitch\adb\37.0.3\`，包含 `adb.exe`、`AdbWinApi.dll`、`AdbWinUsbApi.dll`。释放失败时程序不会调用系统 PATH 或其他目录中的 `adb.exe`，并会提示原因、禁用开启代理。
+
+### 代理地址
 
 - 本地转发地址：`http://127.0.0.1:8080`
 - IP 地址：`127.0.0.1`
 - 端口：`8080`
-- 用户名 / 密码：留空
-- 转发路径：`本机 127.0.0.1:8080 → ADB/USB → 手机 Every Proxy 8080`
+- 用户名/密码：留空
+- 转发路径：本机 `127.0.0.1:8080` → USB/ADB → 手机 Every Proxy `8080`
 
-其他软件（例如网易邮箱大师）需要手动走代理时，直接填写以上地址即可。
+### 使用方法
 
-## 使用前准备
+1. 运行 `PhoneBridgeSwitch.exe`。首次启动会显示《用户许可协议》《隐私政策》《免责声明》《第三方开源许可》。勾选确认并再次确认同意后才会保存同意状态并进入主界面；不同意或关闭窗口则退出程序。
+2. 主界面会显示 ADB 连接、ADB 转发和 Windows 系统代理状态。未开启代理时每 3 秒刷新一次状态，不访问外网。
+3. 点击 **「开启代理」**，程序依次执行：
+   - 备份当前系统代理、hosts、DNS、路由与 WinHTTP 配置到 `%LOCALAPPDATA%\PhoneBridgeSwitch\backups\backup-YYYYMMDD-HHMMSS\`，并生成 `restore.cmd` / `restore.ps1`；
+   - 检测 ADB 设备并创建 `adb forward tcp:8080 tcp:8080`；
+   - 通过本地代理完成一次上游 TLS 握手校验。校验通过后才写入 Windows 系统代理；失败会清理 ADB 转发并提示错误，不修改系统代理。
+4. 点击 **「关闭代理并恢复」** 会恢复开启前的系统代理设置、移除 `tcp:8080` 转发并清除接管标记。
+5. 点击主窗口关闭按钮（×）默认隐藏到系统托盘，代理继续运行。双击托盘图标或再次运行程序可重新显示主窗口；右键托盘图标选择 **「退出并恢复代理」** 才会完全退出并恢复原系统代理。
 
-1. 手机打开 **Every Proxy → HTTP Proxy**，确认监听地址为 `0.0.0.0`、端口为 `8080`。
-2. 手机用 USB 线连接电脑，开启 **USB 调试**，并在手机上允许本机调试授权。
-3. 需要访问 Gmail / Google 时，手机上的 VPN 必须处于开启状态；Every Proxy 自己发起的出站连接会走手机 VPN。
-4. ADB 来源：
-   - **仅使用程序内置的 ADB**：首次运行自动解压到 `%LOCALAPPDATA%\PhoneBridgeSwitch\adb\37.0.3\`，包含 `adb.exe`、`AdbWinApi.dll`、`AdbWinUsbApi.dll`；
-   - 内置 ADB 解压失败时不会查找或运行程序目录、`platform-tools\`、PATH 中的 `adb.exe`；界面和日志会提示错误原因，并禁用开启代理。
+### 其他应用设置代理
 
-## 操作说明
+如果只需让某个应用走该代理，而不是修改系统全局代理，可在目标应用的网络设置中手动配置 HTTP 代理：
 
-1. 双击 `PhoneBridgeSwitch.exe`。
-2. **首次使用**会弹出《用户许可协议》《隐私政策》《免责声明》《第三方开源许可》阅读窗口：必须勾选“请确认你已阅读并同意以上全部协议”，点击“同意并继续”后在二次确认弹窗中选择“是”，同意状态才会保存；点击“不同意并退出”或关闭窗口则程序退出。
-3. 同意后程序启动并刷新状态：
-   - ADB 设备是否连接；
-   - 是否已有 `tcp:8080 → tcp:8080` 转发；
-   - 当前 Windows 系统代理状态。
-   未开启时每 3 秒只检查一次本地 ADB 设备、ADB 转发与系统代理状态，不探测代理端口或上游 TLS。
-4. 点击 **「开启代理」** 后会弹出进度窗口，依次显示：
-   - **正在备份当前网络设置…**：把当前系统代理注册表值、`hosts` 文件、DNS/路由/WinHTTP 等网络配置快照备份到  
-     `%LOCALAPPDATA%\PhoneBridgeSwitch\backups\backup-YYYYMMDD-HHMMSS\`，同时生成可一键恢复的 `restore.cmd` / `restore.ps1`；
-   - **正在检测 ADB 并建立转发…**：检测 ADB 设备 → 建立 `adb forward tcp:8080 tcp:8080`；
-   - **正在验证上游 TLS 链路…**：通过本机代理发送 `CONNECT mail.google.com:443` 并完成 TLS 握手；握手成功才写入 Windows 系统代理；握手失败则移除 ADB 转发、不修改系统代理，并弹出失败提示；
-   - 进度窗口会显示备份位置；备份成功后主界面“最近备份”也会显示该路径，并可点击 **「打开备份」**。
-5. 开启后每 3 秒只检查 ADB、ADB 转发和本机 `127.0.0.1:8080` 端口等本地环境，不做 TLS 检测，也不会自动关闭代理；本地转发异常时会尝试自动重建 ADB 转发。若手机 Every Proxy 或手机 VPN 不可用，请检查手机端，必要时手动点击 **「关闭代理并恢复」**。
-6. 点击 **「关闭代理并恢复」**：
-   - 恢复开启前的原始 Windows 系统代理设置（含原 ProxyServer / ProxyOverride / PAC）；
-   - 移除 `tcp:8080` 的 ADB 转发；
-   - 清除 `state.cfg` 的接管标记。
-7. **后台托盘运行**：
-   - 点击窗口关闭按钮（X）默认只隐藏到系统托盘，代理保持运行，不会退出程序；
-   - 双击托盘图标或再次运行 `PhoneBridgeSwitch.exe` 可重新显示主窗口（单实例）；
-   - 必须右键托盘图标选择 **「退出并恢复代理」** 才会真正退出，并在退出前恢复原系统代理。
+1. 打开目标应用的设置，找到网络、代理或连接相关选项。
+2. 选择 **HTTP 代理** 或 **手动代理**。
+3. 服务器/地址填写 `127.0.0.1`，端口填写 `8080`。
+4. 用户名和密码留空，保存设置。
+5. 完全退出并重新打开该应用，使代理设置生效。
 
-## 设置窗口（v1.1 新增，v1.2–v1.4 持续扩展）
+该方式只影响对应应用，不会修改其他应用的网络设置。不同应用的代理设置位置和生效方式可能不同，请以应用自身的选项为准。
 
-主界面点击 **「设置」** 打开设置窗口（打开期间主界面暂不可操作，关闭或保存后恢复）。设置保存在 `%LOCALAPPDATA%\PhoneBridgeSwitch\settings.ini`，只保存在本机、不会上传。
+### 检测与恢复
 
-- **本地账户**：设置本机登录用户名（默认 `admin`）和密码。密码使用随机 16 字节盐 + SHA-256 哈希保存，不保存明文；留空保存表示保持原密码不变；可点击“清除密码”（保存后生效）。**设置密码后，下次启动程序会先显示登录窗口，验证通过才进入主界面；当前已打开的程序不会立刻锁定。** 忘记密码时删除 `settings.ini` 即可恢复默认（用户名 `admin`、无密码）。
-- **语言与外观**：中文 / English、浅色 / 深色主题，点击 **「保存并应用」** 后立即生效（主界面、按钮、状态、日志文案、托盘提示随之切换；历史日志保留原文）。
-- **存储、日志与更新**（v1.2 新增，v1.3 固定更新源，v1.4 更名为 PhoneBridgeSwitch 并切换仓库地址）：
-  - **日志文件上限（含当前日志）**：1–50，默认 3。单个日志达到约 2 MB 时轮转；轮转后若日志文件总数超过上限，自动删除最旧的归档日志。保存设置时如果现有归档数量已超上限，会立即删除多余的最旧归档。
-  - **备份保留上限**：1–100，默认 5。每次创建新备份后按目录名中的时间戳保留最新 N 份 `backup-*` 目录，超过上限时从最旧的一份开始删除；保存设置时若现有备份已超上限也会立即清理。不会动 `backups` 目录下非 `backup-*` 的文件/文件夹。
-  - 两个上限都会校验为正整数；输入 0、负数、非数字或越界值时会阻止保存、聚焦对应输入框并在底部红字提示。
-- **检查更新**（v1.2 新增，v1.3 固定更新源，v1.4 更名并更新固定仓库地址，手动触发）：
-  - 主界面运行状态卡片和设置窗口均有 **「检查更新」** 按钮；仅在点击时后台线程联网，不启动自动检查、不后台轮询。检查期间按钮禁用，界面不卡顿。
-  - 更新源固定为项目 GitHub 仓库根目录的 `update.json`：`https://raw.githubusercontent.com/mocssd/PhoneBridgeSwitch/main/update.json`。应用内不提供可编辑的更新地址，设置里只显示固定来源说明；旧版 `settings.ini` 中的自定义地址会被忽略，并在下次保存时移除。
-  - 固定清单为 JSON，由维护者在发布新版本时同步更新：
-    ```json
-    {"version":"1.5.0","url":"https://github.com/mocssd/PhoneBridgeSwitch/releases/download/V1.5.0/PhoneBridgeSwitch.exe","notes":"更新说明","sha256":"签名后 exe 的 SHA-256"}
-    ```
-    版本号按数字段比较（如 `1.10.0` > `1.9.9`，允许 `v` 前缀）；清单中的下载地址只允许指向 `https://github.com/mocssd/PhoneBridgeSwitch/` 下的 HTTPS 地址，防止跳转到站外。
-  - 检查到新版本时弹出**内置更新提醒窗口**，显示当前版本、最新版本、更新内容、SHA-256、风险免责声明、GitHub 仓库链接与已构建版本链接；**只提醒、不自动更新**，不会自动下载、替换或安装任何文件。两个 GitHub 链接可直接点击，也可点击“确认并前往 GitHub”后由默认浏览器打开；点击“暂不更新”、关闭按钮或窗口只关闭提醒。弹窗文案中英双语，随当前语言显示，并建议更新前自行拉取源码审计后自行构建，也可选择直接下载作者已构建并签名的版本。已是最新版本或失败时给出提示并写入运行日志。HTTP(S) 请求优先走当前系统代理，失败时自动回退直连；清单大小限制 512 KB。
-- **协议与法律声明**：可查看《用户许可协议》《隐私政策》《免责声明》《第三方开源许可》；均为中英双语，随当前语言显示；v1.4 起同步软件名称、GitHub 仓库地址、签名证书与固定更新源说明；法律文本 v1.5（2026-12-21）进一步细化国际适用范围：EULA 适用法保留中国大陆法律为主，同时明确境外用户所在地消费者保护、数据保护、隐私、劳动等强制性规定优先适用，并改为向依法有管辖权的法院起诉；免责声明按中国大陆境内/境外分别列明合规义务，并保留所有法域共同禁止的行为清单。首次使用时会强制弹出完整协议窗口，必须勾选确认并完成二次确认后才能进入主界面。
-- 设置窗口为居中弹出的临时对话框（760×870，固定尺寸），关闭 × 或 **「关闭」** 返回主界面；未保存的修改不会生效。
+- **开启前一次 TLS 校验**：建立 ADB 转发后发送 `CONNECT mail.google.com:443` 并完成 TLS 握手，成功才启用系统代理。
+- **运行时只检查本地环境**：每 3 秒检查 ADB、`tcp:8080` 转发和本机 `8080` 端口，不周期性探测上游 TLS，也不会自动关闭系统代理。
+- **自动重建转发**：运行时发现本地转发缺失或端口不可连接，会尝试重新建立 `adb forward tcp:8080 tcp:8080`。
+- **尊重手动设置**：如果运行期间手动修改或关闭了 Windows 系统代理，程序会停止接管，并清理自己创建的 ADB 转发。
+- **退出恢复**：通过托盘菜单退出时恢复原系统代理。
+- **异常退出恢复**：若程序被强制结束或断电，下次启动时会读取 `%LOCALAPPDATA%\PhoneBridgeSwitch\state.cfg` 中的备份信息并尝试恢复原系统代理。
+- **手动应急恢复**：每个备份目录均包含 `restore.cmd` 和 `restore.ps1`。双击 `restore.cmd` 即可运行；也可在备份目录执行：
 
-## 窗口与界面说明
+  ```powershell
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\restore.ps1
+  ```
 
-- 主窗口可自由调整大小、最大化和最小化，最小内容区域为 900×700（不会缩到挤坏布局；拖拽、双击标题栏、最大化按钮均可用）。
-- 主窗口启用了 `WS_CLIPCHILDREN` 和自绘背景重绘，窗口被其他程序遮挡、最小化恢复、从托盘重新唤起或“打开日志/打开备份”切回后，标题、地址、卡片标题等静态文字不会消失。
-- **「打开日志」**打开 `%LOCALAPPDATA%\PhoneBridgeSwitch\logs` 文件夹；**「打开备份」**打开最近一次备份文件夹。均通过 `explorer.exe /n,"<目录>"` 启动独立的新资源管理器窗口，不会复用已隐藏的“此电脑”窗口。
-- **「复制地址」**把 `http://127.0.0.1:8080` 写入剪贴板并写入运行日志。
-- 所有主要按钮（开启、关闭并恢复、重新检测、设置、复制地址、检查更新、打开日志、打开备份）均有悬停、按下视觉反馈。
+  恢复脚本会先结束正在运行的 `PhoneBridgeSwitch` 进程，再恢复系统代理注册表、刷新 WinINET，并请求管理员权限恢复 `hosts`。如只需恢复系统代理，可加 `-SkipHosts -NoPause`。
 
-## 应急恢复脚本
+### 设置
 
-每次开启代理前的备份目录包含：
+设置保存在 `%LOCALAPPDATA%\PhoneBridgeSwitch\settings.ini`，仅保存在本机，不会上传。
 
-- `internet-settings.reg`：`HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings` 注册表导出；
-- `internet-settings-values.txt`：原始代理字段的可读记录；
-- `hosts.backup`：原系统 `hosts` 文件副本；
-- `network-config.txt`：`ipconfig /all`、`route print -4`、`netsh winhttp show proxy`、DNS 配置等快照；
-- `restore.ps1` / `restore.cmd`：应急恢复脚本及双击入口；
-- `README.txt`：备份说明；
-- `restore-log.txt`（运行恢复后生成）：恢复过程日志。
+- **本地账户**：可设置登录用户名和密码。密码使用随机盐与 SHA-256 哈希保存，不保存明文；设置密码后下次启动会先显示登录窗口。
+- **语言与主题**：支持中文/English 与浅色/深色主题，保存后立即生效。
+- **日志与备份上限**：日志文件保留 1–50 个（默认 3）；备份目录保留 1–100 份（默认 5）。超出上限时自动删除最旧的归档或备份。
+- **检查更新**：只在手动点击时联网，固定读取 `https://raw.githubusercontent.com/mocssd/PhoneBridgeSwitch/main/update.json`。发现新版本时弹出内置提醒窗口，展示当前版本、最新版本、更新说明、免责声明、GitHub 仓库链接、新版本链接与 SHA-256；不会自动下载或安装。链接只会通过默认浏览器打开 GitHub，且仅允许项目仓库命名空间内的 HTTPS 地址。
+- **协议与声明**：程序内可查看中英文《用户许可协议》《隐私政策》《免责声明》《第三方组件与开源许可说明》，当前文本版本为 1.5。
 
-恢复方法：双击 `restore.cmd`，或在备份目录运行：
+### 日志与数据
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\restore.ps1
-```
+- 日志：`%LOCALAPPDATA%\PhoneBridgeSwitch\logs\phone-bridge-switch.log`
+- 备份：`%LOCALAPPDATA%\PhoneBridgeSwitch\backups\backup-YYYYMMDD-HHMMSS\`
+- 状态与设置：`%LOCALAPPDATA%\PhoneBridgeSwitch\state.cfg`、`settings.ini`
+- 内置 ADB 释放目录：`%LOCALAPPDATA%\PhoneBridgeSwitch\adb\37.0.3\`
 
-脚本会先结束正在运行的 `PhoneBridgeSwitch` 进程，再恢复代理注册表、刷新 WinINET，并请求管理员权限恢复 `hosts`。如只需恢复系统代理，可加 `-SkipHosts -NoPause` 跳过 `hosts` 且不等待按键。
+日志包含启动信息、ADB 释放路径、备份路径、TLS 校验结果与错误信息；单个日志约 2 MB 自动轮转，并按设置的数量上限删除最旧归档。
 
-## 检测与恢复逻辑
+### 风险提示与免责声明
 
-- **开启前校验一次 TLS**：点击开启代理时，在备份与 ADB 转发完成后发送一次 `CONNECT mail.google.com:443` / TLS ClientHello；握手成功才写入 Windows 系统代理，失败则清理 ADB 转发并提示，不接管系统代理。
-- **开启后不检测 TLS、不自动关闭**：运行时每 3 秒只检查 ADB、ADB 转发与本机 127.0.0.1:8080 端口等本地环境；不再周期性探测上游 TLS，也不会因为 TLS 健康检查失败自动关闭代理。
-- **开启前 3 秒 ADB 检测**：未开启时每 3 秒只查询 ADB 设备、ADB 转发与 Windows 系统代理状态，不访问外网。
-- **本地环境异常自动重建**：开启后若本机转发端口不可连接或转发不存在，会尝试重建 `adb forward tcp:8080 tcp:8080`，但不会自动关闭系统代理。
-- **退出自动恢复**：从托盘菜单“退出并恢复代理”退出时恢复原系统代理。
-- **异常退出恢复**：若程序被强制结束、断电或崩溃，下次打开时会读取 `%LOCALAPPDATA%\PhoneBridgeSwitch\state.cfg` 中的备份并自动恢复原系统代理。
-- **尊重手动修改**：运行中如果你手动关闭或修改了 Windows 系统代理，程序会停止接管、清理自己创建的 ADB 转发，不会覆盖你的手动设置。
+- 本软件仅用于在您拥有或已获授权的设备上转发本地 HTTP 代理，不提供 VPN、代理服务器、网络节点、订阅或跨境联网通道。
+- 使用前请自行判断并遵守您所在地的法律法规及网络运营者规则，不得用于未经授权访问、扫描、干扰他人网络或设备，不得绕过校园网、单位网络或运营商的身份认证、计费、审计与安全管理。
+- 本软件按“现状”提供，不附带任何明示或默示担保。在适用法律允许的最大范围内，作者不对使用或无法使用本软件产生的直接、间接、附带、特殊或后果性损失承担责任；依法不得排除或限制的责任不受本条款影响。
+- 完整条款以程序内展示的《用户许可协议》《隐私政策》《免责声明》为准；更新前请自行评估风险，必要时自行审计源码或构建。
 
-## 日志记录
+### 构建与测试
 
-- 运行日志自动写入：`%LOCALAPPDATA%\PhoneBridgeSwitch\logs\phone-bridge-switch.log`
-- 日志包含启动信息、ADB 内置释放路径、备份路径、代理验证结果、错误信息；程序崩溃/panic 也会写入 `[PANIC]` 记录。
-- 日志单文件超过约 2 MB 自动轮转；日志文件上限可在设置中自定义（默认 3 个含当前日志，范围 1–50），超过上限自动删除最旧的归档日志。
-- 主界面“运行日志”区域实时显示本次运行日志，可点击 **「打开日志」** 直接打开日志目录。
-
-## 网易邮箱大师单独设置代理
-
-在网易邮箱大师中：
-
-1. 左下角齿轮 → **代理设置**
-2. 选择 **HTTP代理**
-3. IP 地址填 `127.0.0.1`
-4. 端口填 `8080`
-5. 用户名和密码留空，保存
-6. 完全退出邮箱大师后重新打开，再添加/登录 Gmail
-
-这样不会使用全局 TUN，其他国内 App 不受影响。
-
-## 文件与构建
-
-- 源码：`PhoneBridgeSwitch/src/main.rs`（Win32 界面/托盘/进度/设置/登录/首次使用协议弹窗/法律查看窗口、主题与重绘）、`PhoneBridgeSwitch/src/backend.rs`（备份、内置 ADB、控制器、日志/备份保留上限清理）、`PhoneBridgeSwitch/src/settings.rs`（设置 INI 持久化、密码哈希、国际化、存储限额）、`PhoneBridgeSwitch/src/legal.rs`（中英双语法律文本）、`PhoneBridgeSwitch/src/update.rs`（手动检查更新：固定仓库清单、WinHTTP 请求、清单解析、版本比较与下载地址校验）
-- 内置 ADB 素材：`PhoneBridgeSwitch/vendor/adb/adb.exe`、`AdbWinApi.dll`、`AdbWinUsbApi.dll`（编译时通过 `include_bytes!` 嵌入 exe，运行时只使用这一来源）
-- 更新清单：`PhoneBridgeSwitch/update.json`（固定由项目仓库 `main` 分支提供）
-- 图标资源：`PhoneBridgeSwitch/assets/app-icon.ico`（多尺寸 16–256）
-- 资源脚本：`PhoneBridgeSwitch/app.rc`（应用图标 + 版本信息）
-- 构建脚本：`PhoneBridgeSwitch/build.rs`（自动调用 Windows SDK `rc.exe` 编译并嵌入资源）
-- 配置：`PhoneBridgeSwitch/Cargo.toml`
-- 已编译并签名程序：`PhoneBridgeSwitch.exe`（Windows x64 GUI，带图标，单文件约 9.5 MB，含内置 ADB，v1.5.0）
-- 代码签名证书：`signing/PhoneBridgeSwitch-CodeSigning.cer`（本机当前用户自签名证书，RSA 3072 / SHA-256，有效期至 2031-12-19）
-- 重新签名脚本：`signing/sign.ps1`
-- 状态与备份文件：`%LOCALAPPDATA%\PhoneBridgeSwitch\state.cfg`、`%LOCALAPPDATA%\PhoneBridgeSwitch\backups\`、`%LOCALAPPDATA%\PhoneBridgeSwitch\logs\`、`%LOCALAPPDATA%\PhoneBridgeSwitch\adb\37.0.3\`
-
-在本机 `PhoneBridgeSwitch` 目录重新编译：
+环境要求：Windows x64、Rust 工具链、Windows SDK（`rc.exe`、`signtool.exe`）。
 
 ```powershell
 cargo test
@@ -151,18 +109,135 @@ Copy-Item .\target\release\PhoneBridgeSwitch.exe .\PhoneBridgeSwitch.exe -Force
 pwsh -File .\signing\sign.ps1
 ```
 
-- 构建需要 Windows SDK 的 `rc.exe`；`build.rs` 会依次通过环境变量 `RC_EXE`、`WindowsSdkDir\bin\<版本>\x64\rc.exe`、标准 `C:\Program Files (x86)\Windows Kits\10\bin\<版本>\x64\rc.exe` 或 `C:\Program Files\Windows Kits\10\bin\<版本>\x64\rc.exe` 查找；未安装 SDK 时请设置 `RC_EXE`。
-- `signing\sign.ps1` 依次通过 `-SignTool` 参数、环境变量 `SIGNTOOL_EXE`、PATH、`WindowsSdkDir` 或标准 Windows Kits 目录查找 `signtool.exe`；找不到时会给出设置环境变量或安装 SDK 的明确提示，不依赖任何特定开发机盘符。
-- 签名证书为本机自签名证书，已加入当前用户的「受信任的根证书颁发机构」和「受信任的发布者」，仅在本机当前用户下显示为有效签名；**自签名不能保证在其他电脑或杀毒软件中避免 SmartScreen/误报**，正式分发需要购买 OV/EV 代码签名证书并做时间戳签名。
-- 重新编译会覆盖 exe 并移除旧签名，因此每次替换最终 exe 后需重新运行 `signing\sign.ps1`。
+- `build.rs` 会查找 Windows SDK 的 `rc.exe`，也可通过环境变量 `RC_EXE` 指定。
+- `signing\sign.ps1` 使用当前用户证书存储中的自签名证书签名，可通过 `-SignTool`、`SIGNTOOL_EXE` 或 PATH 指定 `signtool.exe`。
+- 自签名证书仅在本机受信任，其他电脑可能仍会提示未知发布者；正式分发建议改用可信的公共代码签名证书。
+- `cargo test` 当前包含 27 项单元测试，覆盖备份与恢复脚本、内置 ADB、设置与密码、TLS 握手校验、更新清单与链接校验等。
 
-## 单元测试
+### 仓库与版本
 
-`cargo test` 覆盖：
+- 仓库：<https://github.com/mocssd/PhoneBridgeSwitch>
+- 发布页：<https://github.com/mocssd/PhoneBridgeSwitch/releases>
+- 更新清单：<https://raw.githubusercontent.com/mocssd/PhoneBridgeSwitch/main/update.json>
+- 仓库暂未附带开源许可证文件，默认保留所有权利。欢迎通过 Issue 反馈问题或提交 Pull Request，作者保留审查、拒绝或删除任何贡献的权利；提交贡献即表示同意作者按本项目条款使用、修改和分发该贡献。
 
-- 网络备份必须生成全部预期文件且恢复脚本无未替换占位符；
-- 内置 ADB 三个文件均已嵌入；
-- SHA-256 已知向量与密码“设置—校验—错误密码拒绝”往返（`settings.rs`）；
-- 首次使用协议同意状态默认关闭且可正确持久化（`settings.rs`）；
-- 本地转发 TLS ClientHello 构造与 CONNECT 响应解析（`backend.rs`，共 4 项）；
-- 更新清单固定仓库地址、下载地址与更新提示链接白名单、版本比较与清单解析（`update.rs`）；内置更新提醒文案（`main.rs`）。
+---
+
+## English
+
+PhoneBridgeSwitch is a small Windows desktop utility. It forwards an HTTP proxy running on your phone (Every Proxy) to `127.0.0.1:8080` over USB/ADB, and switches the Windows system proxy on or off with one click.
+
+Current version: **v1.5.0**
+
+### Features
+
+- Uses a bundled ADB binary. No separate platform-tools installation is required.
+- Backs up network settings before enabling the proxy and restores the original system proxy on exit or abnormal termination.
+- Performs a one-time upstream TLS handshake check when enabling the proxy. The system proxy is not changed if the check fails.
+- While running, checks only ADB, the local forwarding port and system proxy state. It does not periodically probe upstream TLS and does not disable the proxy because of transient network errors.
+- Chinese and English UI, light and dark themes, optional local account password, log rotation and backup count limits.
+- Runs in the system tray as a single instance. Closing the main window does not stop the proxy.
+- Update checks are manual. When a newer version exists, the app shows a built-in notice only; it never downloads, replaces or installs files automatically.
+
+### Before You Start
+
+1. On the phone, open Every Proxy and enable **HTTP Proxy** on `0.0.0.0:8080`.
+2. Connect the phone over USB, enable **USB debugging**, and allow debugging authorization on the phone.
+3. If you need access to services through the phone's VPN, keep the VPN enabled. Outbound connections from Every Proxy use the phone's VPN.
+4. Only the bundled ADB is used. On first launch it is extracted to `%LOCALAPPDATA%\PhoneBridgeSwitch\adb\37.0.3\` and contains `adb.exe`, `AdbWinApi.dll` and `AdbWinUsbApi.dll`. If extraction fails, the app will not search PATH or other folders for `adb.exe`; it reports the error and disables enabling the proxy.
+
+### Proxy Address
+
+- Local proxy: `http://127.0.0.1:8080`
+- Host: `127.0.0.1`
+- Port: `8080`
+- Username/password: leave empty
+- Path: local `127.0.0.1:8080` -> USB/ADB -> phone Every Proxy `8080`
+
+### Usage
+
+1. Run `PhoneBridgeSwitch.exe`. On first launch, the app displays its EULA, Privacy Policy, Disclaimer and Third-Party Licenses. Confirm the checkbox and confirm again to save acceptance and enter the main window; declining or closing the window exits the app.
+2. The main window shows ADB connection, ADB forwarding and Windows system proxy status. While the proxy is off, it refreshes local status every 3 seconds without accessing the internet.
+3. Click **Enable Proxy** (开启代理). The app will:
+   - back up the current system proxy, hosts file, DNS, routing and WinHTTP settings to `%LOCALAPPDATA%\PhoneBridgeSwitch\backups\backup-YYYYMMDD-HHMMSS\` and generate `restore.cmd` / `restore.ps1`;
+   - detect the ADB device and create `adb forward tcp:8080 tcp:8080`;
+   - perform one upstream TLS handshake through the local proxy. The Windows system proxy is changed only if it succeeds; on failure the ADB forward is removed, the system proxy is left unchanged, and an error is shown.
+4. Click **Disable Proxy and Restore** (关闭代理并恢复) to restore the previous proxy settings, remove the `tcp:8080` forward and clear the takeover state.
+5. Closing the main window hides it to the system tray and keeps the proxy running. Double-click the tray icon, or run the app again, to show the window. Use **Exit and Restore Proxy** (退出并恢复代理) in the tray menu to exit completely and restore the original system proxy.
+
+### Configuring Other Applications
+
+To route only a specific application through the proxy without changing the global proxy, configure an HTTP proxy manually in that application:
+
+1. Open the application's settings and locate its network, proxy or connection options.
+2. Select **HTTP proxy** or **manual proxy**.
+3. Set host/address to `127.0.0.1` and port to `8080`.
+4. Leave username and password empty and save.
+5. Fully quit and reopen the application so the settings take effect.
+
+This affects only the selected application. The exact location of proxy settings and whether a restart is required depend on the application.
+
+### Detection and Recovery
+
+- **One-time TLS check on enable**: after creating the ADB forward, the app sends `CONNECT mail.google.com:443` and completes a TLS handshake. The system proxy is applied only on success.
+- **Local checks only while running**: every 3 seconds it checks ADB, the `tcp:8080` forward and local port `8080`. It does not periodically probe upstream TLS and does not disable the proxy automatically.
+- **Automatic forward repair**: if the local port is unreachable or the forward is missing, it attempts to recreate `adb forward tcp:8080 tcp:8080`.
+- **Respects manual changes**: if the Windows system proxy is changed or disabled manually while running, the app stops managing it and cleans up its own ADB forward.
+- **Restore on exit**: exiting from the tray menu restores the original system proxy.
+- **Recovery after abnormal exit**: if the process is terminated or the machine loses power, the next launch reads the backup information in `%LOCALAPPDATA%\PhoneBridgeSwitch\state.cfg` and attempts to restore the system proxy.
+- **Manual recovery**: each backup folder contains `restore.cmd` and `restore.ps1`. Double-click `restore.cmd`, or run from the backup folder:
+
+  ```powershell
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\restore.ps1
+  ```
+
+  The script stops any running `PhoneBridgeSwitch` process, restores the proxy registry values, refreshes WinINET and requests administrator rights to restore the hosts file. Add `-SkipHosts -NoPause` to restore only the proxy without touching hosts or waiting for a key press.
+
+### Settings
+
+Settings are stored locally in `%LOCALAPPDATA%\PhoneBridgeSwitch\settings.ini` and are never uploaded.
+
+- **Local account**: set a local username and password. The password is stored as a salted SHA-256 hash, never in plain text. A login window is shown on the next launch after a password is set.
+- **Language and theme**: Chinese/English and light/dark themes apply immediately after saving.
+- **Log and backup limits**: keep 1–50 log files (default 3) and 1–100 backup folders (default 5). The oldest archives or backups are removed when a limit is exceeded.
+- **Check for updates**: only runs when clicked, reading `https://raw.githubusercontent.com/mocssd/PhoneBridgeSwitch/main/update.json`. When a newer version is found, a built-in notice shows the current and latest versions, release notes, disclaimer, GitHub repository link, new version link and SHA-256. Nothing is downloaded or installed automatically. Links open GitHub in the default browser and are restricted to HTTPS URLs under the project's GitHub namespace.
+- **Legal documents**: the app includes Chinese and English versions of its EULA, Privacy Policy, Disclaimer and Third-Party Licenses (version 1.5).
+
+### Logs and Data
+
+- Logs: `%LOCALAPPDATA%\PhoneBridgeSwitch\logs\phone-bridge-switch.log`
+- Backups: `%LOCALAPPDATA%\PhoneBridgeSwitch\backups\backup-YYYYMMDD-HHMMSS\`
+- State and settings: `%LOCALAPPDATA%\PhoneBridgeSwitch\state.cfg`, `settings.ini`
+- Bundled ADB: `%LOCALAPPDATA%\PhoneBridgeSwitch\adb\37.0.3\`
+
+The log records startup details, ADB extraction path, backup path, TLS check results and errors. A log file rotates at about 2 MB, and the oldest archives are deleted according to the configured limit.
+
+### Risk Notice and Disclaimer
+
+- This software only forwards a local HTTP proxy on devices you own or are authorized to use. It does not provide a VPN, proxy server, network nodes, subscriptions or a cross-border network channel.
+- You are responsible for determining and complying with the laws and network policies applicable in your location. Do not use the software to access, scan, disrupt or control networks or devices without authorization, or to bypass authentication, billing, auditing or security controls of campus, corporate or carrier networks.
+- The software is provided "as is", without warranties of any kind, express or implied. To the maximum extent permitted by law, the author is not liable for direct, indirect, incidental, special or consequential losses arising from use of or inability to use the software. Liability that cannot be excluded or limited by law is not affected.
+- The complete terms are the EULA, Privacy Policy and Disclaimer shown in the app. Assess the risks before updating and, if needed, review the source or build it yourself.
+
+### Build and Test
+
+Requirements: Windows x64, Rust toolchain and Windows SDK (`rc.exe`, `signtool.exe`).
+
+```powershell
+cargo test
+cargo build --release
+Copy-Item .\target\release\PhoneBridgeSwitch.exe .\PhoneBridgeSwitch.exe -Force
+pwsh -File .\signing\sign.ps1
+```
+
+- `build.rs` locates `rc.exe` in the Windows SDK; you can also set `RC_EXE`.
+- `signing\sign.ps1` signs with the self-signed certificate in the current user's certificate store. `signtool.exe` can be specified with `-SignTool`, `SIGNTOOL_EXE` or PATH.
+- The self-signed certificate is trusted only on the local machine; other computers may still show an unknown publisher warning. Use a trusted public code-signing certificate for public distribution.
+- `cargo test` currently contains 27 unit tests covering backups and restore scripts, bundled ADB, settings and passwords, TLS handshake verification, update manifest and link validation.
+
+### Repository and Releases
+
+- Repository: <https://github.com/mocssd/PhoneBridgeSwitch>
+- Releases: <https://github.com/mocssd/PhoneBridgeSwitch/releases>
+- Update manifest: <https://raw.githubusercontent.com/mocssd/PhoneBridgeSwitch/main/update.json>
+- No open-source license file is currently included; all rights are reserved by default. Issues and pull requests are welcome. The author may review, reject or remove any contribution, and by submitting a contribution you agree that the author may use, modify and distribute it under this project's terms.
