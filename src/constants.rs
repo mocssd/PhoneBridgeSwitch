@@ -149,8 +149,6 @@ pub(crate) const ID_UPDATE_NOTES: usize = 574;
 pub(crate) const ID_UPDATE_RISK_TITLE: usize = 575;
 pub(crate) const ID_UPDATE_RISK_TEXT: usize = 576;
 pub(crate) const ID_UPDATE_AUDIT_TEXT: usize = 577;
-pub(crate) const ID_UPDATE_REPO_LABEL: usize = 578;
-pub(crate) const ID_UPDATE_DOWNLOAD_LABEL: usize = 579;
 pub(crate) const ID_UPDATE_SHA_LABEL: usize = 580;
 pub(crate) const ID_UPDATE_HINT: usize = 581;
 // Settings page card backgrounds (not interactive; used only for layout)

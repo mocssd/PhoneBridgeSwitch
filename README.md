@@ -38,6 +38,7 @@ PhoneBridgeSwitch（手机网桥，也叫手机转发开关、手机桥接转发
 - 修复实时切换语言后自定义按钮文案不重绘的问题。
 - 修复代理残留判定与恢复：新增 `applied_local_port` 身份标记，不误改同端口用户代理；同端口原代理原样恢复；异常退出按活动设备和端口精确清理；恢复失败时保留原始备份快照。
 - 修复端口冲突处理：本地端口被其他设备 ADB 转发占用时报错且不删除对方转发；阻止保存与已启用系统代理冲突的新端口。
+- 修复“发现新版本”更新提醒弹窗更新内容区过小的问题：扩大备注区并紧凑排布链接，中英文更新说明可完整显示，更长说明使用自绘滚动条。
 - 修复旧版状态文件兼容、代理恢复写入顺序及多处英文/深色界面文字与布局问题。
 
 ### 使用前准备
@@ -213,6 +214,7 @@ Current version: **v1.5.1**
 - Fixed custom button captions not repainting after live language switching.
 - Fixed proxy residual detection and recovery: added the `applied_local_port` identity marker so same-port user proxies are not misidentified or modified, restored same-port originals verbatim, scoped abnormal-exit cleanup to the active device and port, and preserved the original backup snapshot after a failed restore.
 - Fixed port-conflict handling: report a conflict when another device's ADB forward occupies the local port without deleting that forward, and block saving a new local port that conflicts with an enabled system proxy.
+- Fixed the overly small release-notes area in the "Update available" dialog: enlarged the notes viewport and compacted the link rows so bilingual release notes display in full, with a self-drawn scrollbar for longer notes.
 - Fixed legacy state-file compatibility, proxy restore write ordering, and several English/dark-theme text and layout issues.
 
 ### Before You Start

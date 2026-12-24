@@ -73,3 +73,4 @@ pub(crate) static DRAFT_THEME: AtomicU8 = AtomicU8::new(0);
 pub(crate) static DRAFT_CLEAR_PW: AtomicBool = AtomicBool::new(false);
 pub(crate) static UPDATE_CHECKING: AtomicBool = AtomicBool::new(false);
 pub(crate) static UPDATE_HWND: AtomicIsize = AtomicIsize::new(0);
+pub(crate) static UPDATE_DOWNLOAD_URL: Mutex<String> = Mutex::new(String::new());

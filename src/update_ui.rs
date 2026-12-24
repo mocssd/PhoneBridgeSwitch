@@ -11,11 +11,10 @@ use winapi::um::wingdi::{
 };
 use winapi::um::winuser::{
     DefWindowProcW, DestroyWindow, EnableWindow, GetDlgCtrlID, GetDlgItem, IsWindow, PostMessageW,
-    SetFocus, VK_ESCAPE, ES_AUTOVSCROLL,
-    ES_MULTILINE, ES_READONLY,
+    SetFocus, ES_MULTILINE, ES_READONLY, VK_ESCAPE,
     MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, SW_SHOWNORMAL, WM_CLOSE,
     WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN,
-    WM_PAINT, WS_BORDER, WS_VSCROLL,
+    WM_PAINT,
 };
 use crate::backend::*;
 use crate::constants::*;
@@ -126,9 +125,9 @@ pub(crate) fn build_update_notice(info: &update::UpdateCheck) -> UpdateNoticeTex
             "更新前请自行从 GitHub 拉取源码并审计，或让 AI 助手代为审计；审计完成后可自行构建。\n如想节省时间，也可以直接下载作者已构建并签名的版本。",
             "Before updating, pull and audit the source from GitHub yourself, or ask an AI assistant to audit it for you; you can build it after auditing.\nIf you want to save time, you can also download the version prebuilt and signed by the author.",
         ),
-        repo_label: tr("GitHub 仓库链接：", "GitHub repository:"),
+        repo_label: tr("GitHub 仓库：", "GitHub repository: "),
         repo_url: update::REPO_URL.to_string(),
-        download_label: tr("新版本链接：", "New version link:"),
+        download_label: tr("下载：", "Download: "),
         download_url,
         sha_line,
         hint: tr(
@@ -144,6 +143,23 @@ pub(crate) fn to_crlf(text: &str) -> String {
     text.replace("\r\n", "\n")
         .replace('\r', "\n")
         .replace('\n', "\r\n")
+}
+
+/// Link rows are compact single-line buttons, so omit the scheme from the
+/// visible caption to keep long release URLs readable inside the dialog. The
+/// actual `https://` URL is still used for validation and opening.
+pub(crate) fn display_link(url: &str) -> &str {
+    let url = url.trim();
+    url.strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+        .unwrap_or(url)
+}
+
+fn current_update_download_url() -> String {
+    UPDATE_DOWNLOAD_URL
+        .lock()
+        .map(|url| url.clone())
+        .unwrap_or_else(|_| update::RELEASES_URL.to_string())
 }
 
 pub(crate) unsafe fn open_update_url(url: &str) -> Result<(), String> {
@@ -218,6 +234,15 @@ pub(crate) unsafe fn show_update_notice(owner: HWND, info: &update::UpdateCheck)
         return;
     }
     UPDATE_HWND.store(hwnd as isize, Ordering::SeqCst);
+    if let Ok(mut stored) = UPDATE_DOWNLOAD_URL.lock() {
+        *stored = notice.download_url.clone();
+    }
+    let repo_link_text = format!("{}{}", notice.repo_label, display_link(&notice.repo_url));
+    let download_link_text = format!(
+        "{}{}",
+        notice.download_label,
+        display_link(&notice.download_url)
+    );
 
     // Header (page background)
     create_label(
@@ -225,7 +250,7 @@ pub(crate) unsafe fn show_update_notice(owner: HWND, info: &update::UpdateCheck)
         hinstance,
         &notice.heading,
         32,
-        20,
+        12,
         696,
         38,
         ID_UPDATE_TITLE,
@@ -237,7 +262,7 @@ pub(crate) unsafe fn show_update_notice(owner: HWND, info: &update::UpdateCheck)
         hinstance,
         &notice.version_line,
         32,
-        60,
+        50,
         696,
         24,
         ID_UPDATE_VERSION,
@@ -249,45 +274,43 @@ pub(crate) unsafe fn show_update_notice(owner: HWND, info: &update::UpdateCheck)
         hinstance,
         &notice.subtitle,
         32,
-        88,
+        76,
         696,
-        20,
+        18,
         ID_UPDATE_SUBTITLE,
         theme().font_tiny,
         0,
     );
 
-    // Content card
-    create_panel(hwnd, hinstance, 0, 24, 114, 712, 518);
+    // Content card. The notes viewport is 184px tall (160px inner height),
+    // which shows the current bilingual release notes in full without
+    // scrolling; longer notes use the self-drawn scrollbar inside
+    // PhoneBridgeSwitchEdit. The two link rows are single-line buttons to
+    // keep the disclaimer and links readable without clipping.
+    create_panel(hwnd, hinstance, 0, 24, 100, 712, 540);
     create_label(
         hwnd,
         hinstance,
         &notice.notes_label,
         48,
-        128,
+        110,
         664,
         18,
         ID_UPDATE_NOTES_LABEL,
         theme().font_small,
         0,
     );
-    let notes_needs_scroll =
-        notice.notes_body.lines().count() > 4 || notice.notes_body.chars().count() > 180;
-    let mut notes_style = WS_BORDER | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL;
-    if notes_needs_scroll {
-        notes_style |= WS_VSCROLL;
-    }
     let notes_edit = create_edit(
         hwnd,
         hinstance,
         "",
         48,
-        146,
+        130,
         664,
-        80,
+        184,
         ID_UPDATE_NOTES,
         theme().font_small,
-        notes_style,
+        ES_MULTILINE | ES_READONLY,
     );
     set_text(notes_edit as isize, &to_crlf(&notice.notes_body));
     create_label(
@@ -295,9 +318,9 @@ pub(crate) unsafe fn show_update_notice(owner: HWND, info: &update::UpdateCheck)
         hinstance,
         &notice.risk_title,
         48,
-        236,
+        320,
         664,
-        22,
+        20,
         ID_UPDATE_RISK_TITLE,
         theme().font_small,
         0,
@@ -307,7 +330,7 @@ pub(crate) unsafe fn show_update_notice(owner: HWND, info: &update::UpdateCheck)
         hinstance,
         &to_crlf(&notice.risk_body),
         48,
-        260,
+        342,
         664,
         120,
         ID_UPDATE_RISK_TEXT,
@@ -319,57 +342,33 @@ pub(crate) unsafe fn show_update_notice(owner: HWND, info: &update::UpdateCheck)
         hinstance,
         &to_crlf(&notice.audit_body),
         48,
-        392,
+        466,
         664,
-        68,
+        60,
         ID_UPDATE_AUDIT_TEXT,
         theme().font_small,
         0,
     );
-    create_label(
-        hwnd,
-        hinstance,
-        &notice.repo_label,
-        48,
-        466,
-        664,
-        18,
-        ID_UPDATE_REPO_LABEL,
-        theme().font_small,
-        0,
-    );
     create_button(
         hwnd,
         hinstance,
-        &notice.repo_url,
+        &repo_link_text,
         BTN_LINK,
         48,
-        484,
+        530,
         664,
-        34,
+        30,
         ID_UPDATE_REPO_LINK,
     );
-    create_label(
-        hwnd,
-        hinstance,
-        &notice.download_label,
-        48,
-        520,
-        664,
-        18,
-        ID_UPDATE_DOWNLOAD_LABEL,
-        theme().font_small,
-        0,
-    );
     create_button(
         hwnd,
         hinstance,
-        &notice.download_url,
+        &download_link_text,
         BTN_LINK,
         48,
-        538,
+        562,
         664,
-        34,
+        30,
         ID_UPDATE_DOWNLOAD_LINK,
     );
     create_label(
@@ -377,7 +376,7 @@ pub(crate) unsafe fn show_update_notice(owner: HWND, info: &update::UpdateCheck)
         hinstance,
         &notice.sha_line,
         48,
-        576,
+        594,
         664,
         18,
         ID_UPDATE_SHA_LABEL,
@@ -389,7 +388,7 @@ pub(crate) unsafe fn show_update_notice(owner: HWND, info: &update::UpdateCheck)
         hinstance,
         &notice.hint,
         48,
-        596,
+        614,
         664,
         18,
         ID_UPDATE_HINT,
@@ -491,9 +490,7 @@ pub(crate) unsafe extern "system" fn update_proc(
                     DestroyWindow(hwnd);
                 }
                 ID_UPDATE_GO => {
-                    let url = get_control_text(
-                        GetDlgItem(hwnd, ID_UPDATE_DOWNLOAD_LINK as i32) as isize,
-                    );
+                    let url = current_update_download_url();
                     match open_update_url(&url) {
                         Ok(()) => {
                             DestroyWindow(hwnd);
@@ -502,17 +499,12 @@ pub(crate) unsafe extern "system" fn update_proc(
                     }
                 }
                 ID_UPDATE_REPO_LINK => {
-                    let url = get_control_text(
-                        GetDlgItem(hwnd, ID_UPDATE_REPO_LINK as i32) as isize,
-                    );
-                    if let Err(err) = open_update_url(&url) {
+                    if let Err(err) = open_update_url(update::REPO_URL) {
                         show_update_open_error(hwnd, &err);
                     }
                 }
                 ID_UPDATE_DOWNLOAD_LINK => {
-                    let url = get_control_text(
-                        GetDlgItem(hwnd, ID_UPDATE_DOWNLOAD_LINK as i32) as isize,
-                    );
+                    let url = current_update_download_url();
                     if let Err(err) = open_update_url(&url) {
                         show_update_open_error(hwnd, &err);
                     }
@@ -696,6 +688,13 @@ mod tests {
         assert!(notice.sha_line.contains("ABCDEF"));
         assert_eq!(notice.repo_url, update::REPO_URL);
         assert_eq!(notice.download_url, info.url);
+        assert_eq!(display_link(&notice.repo_url), "github.com/mocssd/PhoneBridgeSwitch");
+        assert_eq!(
+            display_link(&notice.download_url),
+            "github.com/mocssd/PhoneBridgeSwitch/releases/download/V1.5.0/PhoneBridgeSwitch.exe"
+        );
+        assert_eq!(display_link("http://example.test/a"), "example.test/a");
+        assert_eq!(display_link("github.com/mocssd/PhoneBridgeSwitch"), "github.com/mocssd/PhoneBridgeSwitch");
         assert!(notice.subtitle.contains("不会自动"));
         assert!(!notice.later_button.is_empty());
         assert!(!notice.confirm_button.is_empty());
