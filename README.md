@@ -6,7 +6,7 @@
 
 PhoneBridgeSwitch（手机桥接转发开关）是一个 Windows 桌面小工具：通过 USB 数据线连接手机，使用 ADB 将手机上 Every Proxy 的 HTTP 代理端口转发到本机（默认 `127.0.0.1:8080`，本地/远端端口可在设置中修改），并一键切换或恢复 Windows 系统代理。
 
-当前版本：**v1.5.0**
+当前版本：**v1.5.1**
 
 ### 主要功能
 
@@ -19,6 +19,26 @@ PhoneBridgeSwitch（手机桥接转发开关）是一个 Windows 桌面小工具
 - 支持中英文界面、浅色/深色主题、本地账户密码、日志轮转与备份数量限制。
 - 后台托盘运行，单实例；关闭主窗口不退出代理。
 - 手动检查更新，发现新版本时仅弹出提醒，不自动下载、替换或安装任何文件。
+
+### v1.5.1 新增与修复
+
+**新增**
+
+- 多 ADB 设备选择并记住序列号；记住的设备离线时自动回退到首个在线设备并提示。
+- 本地/远端转发端口可配置（1024–65535，默认 8080）；开启前检测本地端口占用，不删除其他设备的同端口转发。
+- 主窗口内嵌双栏设置页（非独立大弹窗），900×700 下无需滚动；全部可见控件与弹窗改为 Rust + GDI 自绘，支持浅色/深色主题与标题栏同色。
+- 中文/English 点击即时切换并保存，无需保存并关闭；未保存草稿保留。
+- 完善键盘与输入：Tab/Shift+Tab 焦点循环、Enter 激活按钮、Esc 关闭消息框、密码框禁止复制/剪切、单行粘贴清洗与 emoji 代理对输入。
+- 添加根目录 `LICENSE`（PhoneBridgeSwitch 非商业源码可用许可 1.0）：允许非商业二次开发（须署名并保留原协议），禁止商用。
+
+**修复**
+
+- 修复关闭“检查更新 / 已是最新版本”消息框时主窗口残影、整窗瞬灭及偶发闪屏：移除主窗 `WS_EX_COMPOSITED` 与同步 `DwmFlush`/`RDW_UPDATENOW`，禁用弹窗 DWM 过渡，并在隐藏/销毁模态消息框前先启用并激活 owner。
+- 修复关闭消息框或父窗口重绘后卡片面板消失、只剩标签/按钮底色块的问题（移除面板子窗口 `WS_EX_TRANSPARENT`）。
+- 修复实时切换语言后自定义按钮文案不重绘的问题。
+- 修复代理残留判定与恢复：新增 `applied_local_port` 身份标记，不误改同端口用户代理；同端口原代理原样恢复；异常退出按活动设备和端口精确清理；恢复失败时保留原始备份快照。
+- 修复端口冲突处理：本地端口被其他设备 ADB 转发占用时报错且不删除对方转发；阻止保存与已启用系统代理冲突的新端口。
+- 修复旧版状态文件兼容、代理恢复写入顺序及多处英文/深色界面文字与布局问题。
 
 ### 使用前准备
 
@@ -161,7 +181,7 @@ cargo build --release --locked
 
 PhoneBridgeSwitch is a small Windows desktop utility. It forwards an HTTP proxy running on your phone (Every Proxy) to your PC (default `127.0.0.1:8080`; local and remote ports are configurable in Settings) over USB/ADB, and switches the Windows system proxy on or off with one click.
 
-Current version: **v1.5.0**
+Current version: **v1.5.1**
 
 ### Features
 
@@ -174,6 +194,26 @@ Current version: **v1.5.0**
 - Chinese and English UI, light and dark themes, optional local account password, log rotation and backup count limits.
 - Runs in the system tray as a single instance. Closing the main window does not stop the proxy.
 - Update checks are manual. When a newer version exists, the app shows a built-in notice only; it never downloads, replaces or installs files automatically.
+
+### v1.5.1 What's New and Fixed
+
+**Added**
+
+- Multi-ADB device selection with remembered serial; automatic fallback to the first online device when the remembered device is offline, with a status/log notice.
+- Configurable local and remote forwarding ports (1024–65535, default 8080), with local port occupancy checks on enable and without deleting another device's forward on the same port.
+- Embedded two-column settings page inside the main window (no oversized standalone dialog), fully visible at 900×700 without scrolling; all visible controls and dialogs are drawn with Rust + GDI, with light/dark themes and matching title bars.
+- Instant Chinese/English switching on click (saved immediately; no Save & Close required), preserving unsaved drafts.
+- Improved keyboard and input handling: Tab/Shift+Tab focus cycling, Enter to activate buttons, Esc to close message boxes, copy/cut disabled in password fields, single-line paste sanitization and emoji surrogate-pair input.
+- Added root `LICENSE` (PhoneBridgeSwitch Non-Commercial Source-Available License 1.0): non-commercial secondary development is permitted with attribution and retained notices; commercial use is prohibited.
+
+**Fixed**
+
+- Fixed residual ghosting, brief main-window disappearance and occasional flashing when closing the update-check message box: removed `WS_EX_COMPOSITED` from the main window and blocking `DwmFlush`/`RDW_UPDATENOW`, disabled per-dialog DWM transitions, and enabled/activated the owner before hiding/destroying a modal message box.
+- Fixed disappearing card panels after closing a message box or parent repaint (removed `WS_EX_TRANSPARENT` from panel child windows).
+- Fixed custom button captions not repainting after live language switching.
+- Fixed proxy residual detection and recovery: added the `applied_local_port` identity marker so same-port user proxies are not misidentified or modified, restored same-port originals verbatim, scoped abnormal-exit cleanup to the active device and port, and preserved the original backup snapshot after a failed restore.
+- Fixed port-conflict handling: report a conflict when another device's ADB forward occupies the local port without deleting that forward, and block saving a new local port that conflicts with an enabled system proxy.
+- Fixed legacy state-file compatibility, proxy restore write ordering, and several English/dark-theme text and layout issues.
 
 ### Before You Start
 

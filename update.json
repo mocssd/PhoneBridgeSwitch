@@ -1,6 +1,6 @@
 {
-  "version": "1.5.0",
-  "url": "https://github.com/mocssd/PhoneBridgeSwitch/releases/download/V1.5.0/PhoneBridgeSwitch.exe",
-  "notes": "检查更新改为内置提醒弹窗，仅提醒不自动更新；展示最新/当前版本、更新内容、风险与免责声明、GitHub 仓库与新版本链接及 SHA-256。用户许可协议与免责声明升级至 v1.5，细化国际适用范围与强制性法律保护。",
-  "sha256": "CC34D467BD9945AB598826859F0BEE73FD6FD1BC62BE0825C7844EA3EDE598C9"
+  "version": "1.5.1",
+  "url": "https://github.com/mocssd/PhoneBridgeSwitch/releases/download/V1.5.1/PhoneBridgeSwitch.exe",
+  "notes": "新增：多 ADB 设备与端口配置、主窗口内嵌双栏设置页、全自绘控件与浅/深色主题、点击即时切换中英文、LICENSE。\n修复：检查更新消息框关闭残影/整窗瞬灭/偶发闪屏、关闭后卡片消失、按钮语言不重绘、代理残留误判与同端口恢复、端口冲突不删除其他转发。\nAdded: multi-ADB and port settings, embedded settings, theme-matched self-drawn UI, instant language switching, LICENSE.\nFixed: update message-box close ghosting/flash, vanishing cards, stale button captions, proxy identity/same-port restore, and port-conflict handling.",
+  "sha256": "0E31D5246331DDFBE0645C306C895949AF419A3187681E4B06090E159E8F8463"
 }
