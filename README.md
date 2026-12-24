@@ -1,10 +1,10 @@
-# PhoneBridgeSwitch
+# PhoneBridgeSwitch 手机网桥
 
 [中文](#中文) | [English](#english)
 
 ## 中文
 
-PhoneBridgeSwitch（手机桥接转发开关）是一个 Windows 桌面小工具：通过 USB 数据线连接手机，使用 ADB 将手机上 Every Proxy 的 HTTP 代理端口转发到本机（默认 `127.0.0.1:8080`，本地/远端端口可在设置中修改），并一键切换或恢复 Windows 系统代理。
+PhoneBridgeSwitch（手机网桥，也叫手机转发开关、手机桥接转发开关或手机网桥桥接工具）是一个 Windows 桌面小工具：通过 USB 数据线连接手机，使用 ADB 将手机上 Every Proxy 的 HTTP 代理端口转发到本机（默认 `127.0.0.1:8080`，本地/远端端口可在设置中修改），并一键切换或恢复 Windows 系统代理。
 
 当前版本：**v1.5.1**
 
