@@ -8,9 +8,9 @@ use winapi::um::wingdi::{
 };
 use winapi::um::winuser::{
     DefWindowProcW, DestroyWindow, EnableWindow, GetDlgCtrlID, GetDlgItem, PostQuitMessage,
-    SetFocus, SetForegroundWindow, UpdateWindow,
-    WindowFromDC, ES_AUTOHSCROLL, ES_PASSWORD, WM_CLOSE,
-    WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_ERASEBKGND, WM_PAINT, WS_BORDER,
+    SetFocus, UpdateWindow, ES_AUTOHSCROLL, ES_PASSWORD, VK_ESCAPE, WM_CLOSE,
+    WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN,
+    WM_PAINT, WS_BORDER,
 };
 use crate::backend::*;
 use crate::constants::*;
@@ -72,7 +72,7 @@ pub(crate) unsafe fn launch_after_gates(hinstance: HINSTANCE) {
 pub(crate) unsafe fn open_login_window(hinstance: HINSTANCE) -> Option<HWND> {
     let cur = current_settings();
     let title = tr("PhoneBridgeSwitch · 登录", "PhoneBridgeSwitch · Sign in");
-    let hwnd = create_dialog_window(LOGIN_CLASS, &title, 440, 340, std::ptr::null_mut(), hinstance, true);
+    let hwnd = create_dialog_window(LOGIN_CLASS, &title, 440, 340, std::ptr::null_mut(), hinstance);
     if hwnd.is_null() {
         return None;
     }
@@ -186,8 +186,7 @@ pub(crate) unsafe fn open_login_window(hinstance: HINSTANCE) -> Option<HWND> {
         40,
         ID_LOGIN_UNLOCK,
     );
-    redraw_all(hwnd);
-    SetForegroundWindow(hwnd);
+    show_dialog_window(hwnd);
     if !user_edit.is_null() && !pw_edit.is_null() {
         if cur.username.trim().is_empty() {
             SetFocus(user_edit);
@@ -256,13 +255,20 @@ pub(crate) unsafe extern "system" fn login_proc(
 ) -> LRESULT {
     match msg {
         WM_PAINT => {
-            paint_page_with_strip(hwnd);
+            paint_page(hwnd);
             0
         }
         WM_ERASEBKGND => 1,
+        WM_KEYDOWN => {
+            if wparam == VK_ESCAPE as WPARAM {
+                login_close_and_exit(hwnd);
+                return 0;
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
         WM_CTLCOLORSTATIC => {
             let hdc = wparam as HDC;
-            let ctl = WindowFromDC(hdc);
+            let ctl = lparam as HWND;
             let id = if ctl.is_null() { 0 } else { GetDlgCtrlID(ctl) as usize };
             let p = palette();
             let color = match id {

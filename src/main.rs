@@ -3,9 +3,11 @@
 mod app;
 mod backend;
 mod constants;
+mod controls;
 mod dialogs;
 mod legal;
 mod main_window;
+mod msgbox;
 mod settings;
 mod state;
 mod theme;

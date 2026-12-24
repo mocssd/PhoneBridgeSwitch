@@ -5,11 +5,13 @@ use winapi::um::winuser::{
     RegisterClassExW, WNDCLASSEXW, CS_HREDRAW, CS_VREDRAW,
 };
 use crate::constants::*;
+use crate::controls::{combo_popup_proc, combo_proc, edit_proc, label_proc};
 use crate::dialogs::consent::consent_proc;
 use crate::dialogs::legal::legal_proc;
 use crate::dialogs::login::login_proc;
 use crate::dialogs::settings::settings_proc;
 use crate::main_window::{progress_proc, wnd_proc};
+use crate::msgbox::msgbox_proc;
 use crate::theme::wide;
 use crate::update_ui::update_proc;
 use crate::widgets::{button_proc, panel_proc, progress_bar_proc};
@@ -184,4 +186,89 @@ pub(crate) unsafe fn register_window_classes(hinstance: HINSTANCE, icon: HICON, 
         hIconSm: icon,
     };
     RegisterClassExW(&update_wc);
+
+    let label_class = wide(LABEL_CLASS);
+    let label_wc = WNDCLASSEXW {
+        cbSize: std::mem::size_of::<WNDCLASSEXW>() as UINT,
+        style: 0,
+        lpfnWndProc: Some(label_proc),
+        cbClsExtra: 0,
+        cbWndExtra: 0,
+        hInstance: hinstance,
+        hIcon: std::ptr::null_mut(),
+        hCursor: cursor,
+        hbrBackground: std::ptr::null_mut(),
+        lpszMenuName: std::ptr::null(),
+        lpszClassName: label_class.as_ptr(),
+        hIconSm: std::ptr::null_mut(),
+    };
+    RegisterClassExW(&label_wc);
+
+    let edit_class = wide(EDIT_CLASS);
+    let edit_wc = WNDCLASSEXW {
+        cbSize: std::mem::size_of::<WNDCLASSEXW>() as UINT,
+        style: 0,
+        lpfnWndProc: Some(edit_proc),
+        cbClsExtra: 0,
+        cbWndExtra: 0,
+        hInstance: hinstance,
+        hIcon: std::ptr::null_mut(),
+        hCursor: cursor,
+        hbrBackground: std::ptr::null_mut(),
+        lpszMenuName: std::ptr::null(),
+        lpszClassName: edit_class.as_ptr(),
+        hIconSm: std::ptr::null_mut(),
+    };
+    RegisterClassExW(&edit_wc);
+
+    let combo_class = wide(COMBO_CLASS);
+    let combo_wc = WNDCLASSEXW {
+        cbSize: std::mem::size_of::<WNDCLASSEXW>() as UINT,
+        style: 0,
+        lpfnWndProc: Some(combo_proc),
+        cbClsExtra: 0,
+        cbWndExtra: 0,
+        hInstance: hinstance,
+        hIcon: std::ptr::null_mut(),
+        hCursor: cursor,
+        hbrBackground: std::ptr::null_mut(),
+        lpszMenuName: std::ptr::null(),
+        lpszClassName: combo_class.as_ptr(),
+        hIconSm: std::ptr::null_mut(),
+    };
+    RegisterClassExW(&combo_wc);
+
+    let combo_popup_class = wide(COMBO_POPUP_CLASS);
+    let combo_popup_wc = WNDCLASSEXW {
+        cbSize: std::mem::size_of::<WNDCLASSEXW>() as UINT,
+        style: 0,
+        lpfnWndProc: Some(combo_popup_proc),
+        cbClsExtra: 0,
+        cbWndExtra: 8,
+        hInstance: hinstance,
+        hIcon: std::ptr::null_mut(),
+        hCursor: cursor,
+        hbrBackground: std::ptr::null_mut(),
+        lpszMenuName: std::ptr::null(),
+        lpszClassName: combo_popup_class.as_ptr(),
+        hIconSm: std::ptr::null_mut(),
+    };
+    RegisterClassExW(&combo_popup_wc);
+
+    let msgbox_class = wide(MSGBOX_CLASS);
+    let msgbox_wc = WNDCLASSEXW {
+        cbSize: std::mem::size_of::<WNDCLASSEXW>() as UINT,
+        style: 0,
+        lpfnWndProc: Some(msgbox_proc),
+        cbClsExtra: 0,
+        cbWndExtra: 0,
+        hInstance: hinstance,
+        hIcon: icon,
+        hCursor: cursor,
+        hbrBackground: std::ptr::null_mut(),
+        lpszMenuName: std::ptr::null(),
+        lpszClassName: msgbox_class.as_ptr(),
+        hIconSm: icon,
+    };
+    RegisterClassExW(&msgbox_wc);
 }

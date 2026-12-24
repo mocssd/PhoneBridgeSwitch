@@ -3,7 +3,7 @@ use std::net::{SocketAddr, TcpStream};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::logging::short;
-use super::proxy::OUR_ADDR;
+use crate::settings::clamp_port;
 
 pub const HEALTH_HOST: &str = "mail.google.com";
 pub const HEALTH_PORT: u16 = 443;
@@ -223,8 +223,8 @@ pub fn check_proxy_tls(proxy_addr: &SocketAddr, host: &str, port: u16) -> Result
     Ok(())
 }
 
-pub fn check_proxy_tls_default(host: &str, port: u16) -> Result<(), String> {
-    let addr: SocketAddr = OUR_ADDR.parse().unwrap();
+pub fn check_proxy_tls_default(host: &str, port: u16, local_port: u16) -> Result<(), String> {
+    let addr = SocketAddr::from(([127, 0, 0, 1], clamp_port(local_port)));
     check_proxy_tls(&addr, host, port)
 }
 #[cfg(test)]

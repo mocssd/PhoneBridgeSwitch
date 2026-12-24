@@ -10,17 +10,18 @@ use winapi::um::wingdi::{
     SetBkMode, SetTextColor, OPAQUE,
 };
 use winapi::um::winuser::{
-    DefWindowProcW, DestroyWindow, EnableWindow, GetDlgCtrlID, GetDlgItem, IsWindow, MessageBoxW, PostMessageW,
-    SetFocus, SetForegroundWindow,
-    WindowFromDC, ES_AUTOVSCROLL,
+    DefWindowProcW, DestroyWindow, EnableWindow, GetDlgCtrlID, GetDlgItem, IsWindow, PostMessageW,
+    SetFocus, VK_ESCAPE, ES_AUTOVSCROLL,
     ES_MULTILINE, ES_READONLY,
     MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, SW_SHOWNORMAL, WM_CLOSE,
-    WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_ERASEBKGND, WM_PAINT, WS_BORDER, WS_VSCROLL,
+    WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN,
+    WM_PAINT, WS_BORDER, WS_VSCROLL,
 };
 use crate::backend::*;
 use crate::constants::*;
 use crate::dialogs::settings::*;
 use crate::main_window::*;
+use crate::msgbox::message_box;
 use crate::settings::*;
 use crate::state::*;
 use crate::theme::*;
@@ -172,9 +173,12 @@ pub(crate) unsafe fn show_update_open_error(owner: HWND, err: &str) {
     if let Some(rt) = RUNTIME.get() {
         push_log_level(&rt.shared, "ERROR", &summary);
     }
-    let title = wide(trs("无法打开链接", "Unable to open link"));
-    let msg = wide(&summary);
-    MessageBoxW(owner, msg.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR);
+    message_box(
+        owner,
+        trs("无法打开链接", "Unable to open link"),
+        &summary,
+        MB_OK | MB_ICONERROR,
+    );
 }
 
 /// Show the built-in update notice. It never downloads or installs anything:
@@ -194,7 +198,6 @@ pub(crate) unsafe fn show_update_notice(owner: HWND, info: &update::UpdateCheck)
         722,
         owner,
         hinstance,
-        true,
     );
     if hwnd.is_null() {
         let summary = tr(
@@ -204,14 +207,14 @@ pub(crate) unsafe fn show_update_notice(owner: HWND, info: &update::UpdateCheck)
         if let Some(rt) = RUNTIME.get() {
             push_log_level(&rt.shared, "ERROR", &summary);
         }
-        let title = wide(trs("发现新版本", "Update available"));
-        let msg = wide(&format!(
+        let title = trs("发现新版本", "Update available");
+        let msg = format!(
             "{}\n\n{} {}",
             summary,
             tr("GitHub 仓库：", "GitHub repository:"),
             update::REPO_URL
-        ));
-        MessageBoxW(owner, msg.as_ptr(), title.as_ptr(), MB_OK | MB_ICONWARNING);
+        );
+        message_box(owner, title, &msg, MB_OK | MB_ICONWARNING);
         return;
     }
     UPDATE_HWND.store(hwnd as isize, Ordering::SeqCst);
@@ -419,8 +422,7 @@ pub(crate) unsafe fn show_update_notice(owner: HWND, info: &update::UpdateCheck)
     );
 
     push_panels_to_bottom(hwnd);
-    redraw_all(hwnd);
-    SetForegroundWindow(hwnd);
+    show_dialog_window(hwnd);
     // Focus the safe default so an accidental Space/Enter does not open a browser.
     let later = GetDlgItem(hwnd, ID_UPDATE_LATER as i32);
     if !later.is_null() {
@@ -436,13 +438,13 @@ pub(crate) unsafe extern "system" fn update_proc(
 ) -> LRESULT {
     match msg {
         WM_PAINT => {
-            paint_page_with_strip(hwnd);
+            paint_page(hwnd);
             0
         }
         WM_ERASEBKGND => 1,
         WM_CTLCOLORSTATIC => {
             let hdc = wparam as HDC;
-            let ctl = WindowFromDC(hdc);
+            let ctl = lparam as HWND;
             let id = if ctl.is_null() { 0 } else { GetDlgCtrlID(ctl) as usize };
             let p = palette();
             if id == ID_UPDATE_NOTES {
@@ -523,6 +525,13 @@ pub(crate) unsafe extern "system" fn update_proc(
             DestroyWindow(hwnd);
             0
         }
+        WM_KEYDOWN => {
+            if wparam == VK_ESCAPE as WPARAM {
+                DestroyWindow(hwnd);
+                return 0;
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
         WM_DESTROY => {
             if UPDATE_HWND.load(Ordering::SeqCst) == hwnd as isize {
                 UPDATE_HWND.store(0, Ordering::SeqCst);
@@ -537,12 +546,15 @@ pub(crate) unsafe extern "system" fn update_proc(
 /// The source is fixed to the project-owned repository manifest.
 pub(crate) unsafe fn start_update_check(owner: HWND) {
     if UPDATE_CHECKING.swap(true, Ordering::SeqCst) {
-        let title = wide(trs("检查更新", "Check update"));
-        let msg = wide(&tr(
-            "正在检查更新，请稍候…",
-            "An update check is already running, please wait…",
-        ));
-        MessageBoxW(owner, msg.as_ptr(), title.as_ptr(), MB_OK | MB_ICONINFORMATION);
+        message_box(
+            owner,
+            trs("检查更新", "Check update"),
+            &tr(
+                "正在检查更新，请稍候…",
+                "An update check is already running, please wait…",
+            ),
+            MB_OK | MB_ICONINFORMATION,
+        );
         return;
     }
     let source = update::DEFAULT_UPDATE_URL;
@@ -627,9 +639,12 @@ pub(crate) unsafe fn finish_update_check(main: HWND, lparam: LPARAM) {
                 // Opening GitHub requires an explicit click or confirmation.
                 show_update_notice(owner, &info);
             } else {
-                let title = wide(trs("已是最新版本", "You're up to date"));
-                let msg = wide(&summary);
-                MessageBoxW(owner, msg.as_ptr(), title.as_ptr(), MB_OK | MB_ICONINFORMATION);
+                message_box(
+                    owner,
+                    trs("已是最新版本", "You're up to date"),
+                    &summary,
+                    MB_OK | MB_ICONINFORMATION,
+                );
             }
         }
         Err(err) => {
@@ -643,16 +658,16 @@ pub(crate) unsafe fn finish_update_check(main: HWND, lparam: LPARAM) {
                     &summary,
                 );
             }
-            let title = wide(trs("检查更新失败", "Update check failed"));
-            let msg = wide(&format!(
+            let title = trs("检查更新失败", "Update check failed");
+            let msg = format!(
                 "{}\n\n{}",
                 summary,
                 tr(
                     "请检查网络连接后重试（更新源固定为项目 GitHub 仓库）。",
                     "Check your network connection and try again (the update source is fixed to the project's GitHub repository)."
                 )
-            ));
-            MessageBoxW(owner, msg.as_ptr(), title.as_ptr(), MB_OK | MB_ICONWARNING);
+            );
+            message_box(owner, title, &msg, MB_OK | MB_ICONWARNING);
         }
     }
 }

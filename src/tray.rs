@@ -11,7 +11,7 @@ use winapi::um::shellapi::{
 };
 use winapi::um::winbase::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use winapi::um::winuser::{
-    AppendMenuW, CloseClipboard, CreatePopupMenu, DestroyMenu, DestroyWindow, EmptyClipboard, GetCursorPos, LoadIconW, MessageBoxW,
+    AppendMenuW, CloseClipboard, CreatePopupMenu, DestroyMenu, DestroyWindow, EmptyClipboard, GetCursorPos, LoadIconW,
     OpenClipboard, PostMessageW, SetClipboardData, SetForegroundWindow, SetWindowPos, ShowWindow, TrackPopupMenu, CF_UNICODETEXT, IDI_APPLICATION,
     MB_ICONERROR, MB_OK, MF_STRING, SWP_NOZORDER, SWP_NOMOVE, SWP_NOSIZE,
     SWP_SHOWWINDOW, SW_HIDE, SW_RESTORE, SW_SHOW, TPM_BOTTOMALIGN, TPM_LEFTALIGN,
@@ -19,6 +19,7 @@ use winapi::um::winuser::{
 };
 use crate::backend::*;
 use crate::constants::*;
+use crate::msgbox::message_box;
 use crate::settings::*;
 use crate::state::*;
 use crate::theme::*;
@@ -86,6 +87,7 @@ pub(crate) unsafe fn show_tray_balloon(hwnd: HWND, title: &str, text: &str) {
 }
 
 pub(crate) unsafe fn show_main_window(hwnd: HWND) {
+    apply_window_frame_theme(hwnd);
     ShowWindow(hwnd, SW_SHOW);
     ShowWindow(hwnd, SW_RESTORE);
     SetWindowPos(
@@ -199,9 +201,7 @@ pub(crate) unsafe fn open_in_explorer(hwnd: HWND, target: &Path, select_file: bo
                 target.display(),
                 e
             );
-            let title_w = wide(&title);
-            let msg_w = wide(&msg);
-            MessageBoxW(hwnd, msg_w.as_ptr(), title_w.as_ptr(), MB_OK | MB_ICONERROR);
+            message_box(hwnd, &title, &msg, MB_OK | MB_ICONERROR);
         }
     }
 }

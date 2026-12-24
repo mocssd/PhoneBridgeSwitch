@@ -8,12 +8,11 @@ use winapi::um::wingdi::{
     SetBkMode, SetTextColor, OPAQUE,
 };
 use winapi::um::winuser::{
-    DefWindowProcW, DestroyWindow, EnableWindow, GetDlgCtrlID, GetDlgItem,
-    InvalidateRect, IsWindow, MessageBoxW, PostQuitMessage, SetForegroundWindow,
-    WindowFromDC, ES_AUTOVSCROLL,
+    DefWindowProcW, DestroyWindow, EnableWindow, GetDlgCtrlID, GetDlgItem, SetFocus,
+    InvalidateRect, IsWindow, PostQuitMessage, ES_AUTOVSCROLL,
     ES_MULTILINE, ES_READONLY,
     MB_ICONERROR, MB_ICONWARNING, MB_DEFBUTTON2, MB_OK, MB_YESNO, IDYES, WM_CLOSE,
-    WM_COMMAND, WM_CTLCOLORSTATIC, WM_DESTROY, WM_ERASEBKGND, WM_PAINT, WS_BORDER, WS_VSCROLL,
+    WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_ERASEBKGND, WM_PAINT, WS_BORDER, WS_VSCROLL,
 };
 use crate::backend::*;
 use crate::constants::*;
@@ -21,6 +20,7 @@ use crate::dialogs::legal::*;
 use crate::dialogs::login::*;
 use crate::dialogs::settings::*;
 use crate::legal::{legal_text, legal_title};
+use crate::msgbox::message_box;
 use crate::settings::*;
 use crate::state::*;
 use crate::theme::*;
@@ -190,14 +190,17 @@ pub(crate) unsafe fn open_consent_window(owner: HWND, hinstance: HINSTANCE) -> O
         "PhoneBridgeSwitch · 首次使用协议与免责声明",
         "PhoneBridgeSwitch · First-run terms & disclaimers",
     );
-    let hwnd = create_dialog_window(CONSENT_CLASS, &title, 860, 700, owner, hinstance, true);
+    let hwnd = create_dialog_window(CONSENT_CLASS, &title, 860, 700, owner, hinstance);
     if hwnd.is_null() {
         return None;
     }
     CONSENT_HWND.store(hwnd as isize, Ordering::SeqCst);
     build_consent_controls(hwnd, hinstance);
-    redraw_all(hwnd);
-    SetForegroundWindow(hwnd);
+    show_dialog_window(hwnd);
+    let read_btn = GetDlgItem(hwnd, ID_CONSENT_READ as i32);
+    if !read_btn.is_null() {
+        SetFocus(read_btn);
+    }
     Some(hwnd)
 }
 
@@ -227,12 +230,10 @@ pub(crate) unsafe fn consent_accept(hwnd: HWND) {
             &format!("无法保存协议同意状态，不能继续使用：{}", e),
             &format!("Could not save your acceptance; cannot continue: {}", e),
         );
-        let msg_w = wide(&msg);
-        let title_w = wide(trs("PhoneBridgeSwitch", "PhoneBridgeSwitch"));
-        MessageBoxW(
+        message_box(
             hwnd,
-            msg_w.as_ptr(),
-            title_w.as_ptr(),
+            trs("PhoneBridgeSwitch", "PhoneBridgeSwitch"),
+            &msg,
             MB_OK | MB_ICONERROR,
         );
         return;
@@ -254,31 +255,32 @@ pub(crate) unsafe extern "system" fn consent_proc(
 ) -> LRESULT {
     match msg {
         WM_PAINT => {
-            paint_page_with_strip(hwnd);
+            paint_page(hwnd);
             0
         }
         WM_ERASEBKGND => 1,
+        WM_CTLCOLOREDIT => {
+            let hdc = wparam as HDC;
+            let p = palette();
+            SetBkMode(hdc, OPAQUE as i32);
+            SetBkColor(hdc, p.input);
+            SetTextColor(hdc, p.text);
+            theme().input_brush() as LRESULT
+        }
         WM_CTLCOLORSTATIC => {
             let hdc = wparam as HDC;
-            let ctl = WindowFromDC(hdc);
+            let ctl = lparam as HWND;
             let id = if ctl.is_null() { 0 } else { GetDlgCtrlID(ctl) as usize };
             let p = palette();
-            if id == ID_CONSENT_TEXT {
-                SetBkMode(hdc, OPAQUE as i32);
-                SetBkColor(hdc, p.input);
-                SetTextColor(hdc, p.text);
-                theme().input_brush() as LRESULT
-            } else {
-                let color = match id {
-                    ID_CONSENT_TITLE => p.text,
-                    ID_CONSENT_SUB | ID_CONSENT_HINT => p.muted,
-                    _ => p.text,
-                };
-                SetBkMode(hdc, OPAQUE as i32);
-                SetBkColor(hdc, p.page);
-                SetTextColor(hdc, color);
-                theme().page_brush() as LRESULT
-            }
+            let color = match id {
+                ID_CONSENT_TITLE => p.text,
+                ID_CONSENT_SUB | ID_CONSENT_HINT => p.muted,
+                _ => p.text,
+            };
+            SetBkMode(hdc, OPAQUE as i32);
+            SetBkColor(hdc, p.page);
+            SetTextColor(hdc, color);
+            theme().page_brush() as LRESULT
         }
         WM_COMMAND => {
             let id = (wparam & 0xffff) as usize;
@@ -325,12 +327,10 @@ pub(crate) unsafe extern "system" fn consent_proc(
                             "Please confirm again:\r\n\r\nYou have read and agree to the EULA, Privacy Policy, Disclaimer and Third-party notices, and accept the risks of using this software.\r\n\r\nAgree and continue?",
                         );
                         let title = tr("请确认你已阅读", "Please confirm you have read");
-                        let msg_w = wide(&msg);
-                        let title_w = wide(&title);
-                        let ans = MessageBoxW(
+                        let ans = message_box(
                             hwnd,
-                            msg_w.as_ptr(),
-                            title_w.as_ptr(),
+                            &title,
+                            &msg,
                             MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
                         );
                         if ans == IDYES {

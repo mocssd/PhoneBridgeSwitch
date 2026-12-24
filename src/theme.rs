@@ -1,12 +1,14 @@
 use winapi::ctypes::c_void;
+use std::collections::HashMap;
 use std::sync::atomic::Ordering;
-use std::sync::OnceLock;
-use winapi::shared::windef::{HDC, HWND};
+use std::sync::{Mutex, OnceLock};
+use winapi::shared::windef::{HBRUSH, HDC, HWND, RECT};
 use winapi::um::wingdi::{
-    CreateFontW, CreatePen, CreateSolidBrush, DeleteObject, RoundRect, SelectObject, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_CHARSET, DEFAULT_PITCH,
+    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateFontW, CreatePen, CreateSolidBrush, DeleteDC, DeleteObject,
+    RoundRect, SelectObject, SRCCOPY, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_CHARSET, DEFAULT_PITCH,
     FF_DONTCARE, FW_BOLD, FW_NORMAL, OUT_DEFAULT_PRECIS, PS_SOLID,
 };
-use winapi::um::winuser::SetWindowTextW;
+use winapi::um::winuser::{FillRect, GetClientRect, InvalidateRect, IsWindow, PAINTSTRUCT, SetWindowTextW};
 use crate::settings::{theme_mode, ThemeMode};
 use crate::state::STATUS_KIND;
 // Design tokens (explicit color / spacing / type tokens)
@@ -111,6 +113,86 @@ pub(crate) fn palette() -> Palette {
     }
 }
 
+#[link(name = "dwmapi")]
+unsafe extern "system" {
+    fn DwmSetWindowAttribute(
+        hwnd: winapi::shared::windef::HWND,
+        dw_attribute: u32,
+        pv_attribute: *const c_void,
+        cb_attribute: u32,
+    ) -> i32;
+}
+
+/// Match the system-drawn caption and outer border to the app's page background.
+/// Windows 11 honors the color attributes; older builds fall back to the dark
+/// immersive caption flag. Unsupported attributes simply fail and are ignored,
+/// so the window still renders normally on every supported Windows version.
+pub(crate) unsafe fn apply_window_frame_theme(hwnd: winapi::shared::windef::HWND) {
+    if hwnd.is_null() || IsWindow(hwnd) == 0 {
+        return;
+    }
+    const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
+    const DWMWA_USE_IMMERSIVE_DARK_MODE_OLD: u32 = 19;
+    const DWMWA_BORDER_COLOR: u32 = 34;
+    const DWMWA_CAPTION_COLOR: u32 = 35;
+    const DWMWA_TEXT_COLOR: u32 = 36;
+    let p = palette();
+    let dark: i32 = if theme_mode() == ThemeMode::Dark { 1 } else { 0 };
+    let size = std::mem::size_of::<u32>() as u32;
+    let _ = DwmSetWindowAttribute(
+        hwnd,
+        DWMWA_USE_IMMERSIVE_DARK_MODE,
+        &dark as *const i32 as *const c_void,
+        size,
+    );
+    let _ = DwmSetWindowAttribute(
+        hwnd,
+        DWMWA_USE_IMMERSIVE_DARK_MODE_OLD,
+        &dark as *const i32 as *const c_void,
+        size,
+    );
+    let caption = p.page;
+    let border = p.page;
+    let text = p.text;
+    let _ = DwmSetWindowAttribute(
+        hwnd,
+        DWMWA_CAPTION_COLOR,
+        &caption as *const u32 as *const c_void,
+        size,
+    );
+    let _ = DwmSetWindowAttribute(
+        hwnd,
+        DWMWA_BORDER_COLOR,
+        &border as *const u32 as *const c_void,
+        size,
+    );
+    let _ = DwmSetWindowAttribute(
+        hwnd,
+        DWMWA_TEXT_COLOR,
+        &text as *const u32 as *const c_void,
+        size,
+    );
+}
+
+/// Disable DWM show/hide transitions for a top-level dialog. Without this,
+/// closing a modal dialog (especially a self-drawn message box) can leave a
+/// 100–150 ms translucent DWM fade-out ghost over the owner window even though
+/// the dialog HWND is already destroyed. Call only for dialogs, not the main
+/// window, so normal minimize/tray restore animations stay untouched.
+pub(crate) unsafe fn disable_dwm_transitions(hwnd: winapi::shared::windef::HWND) {
+    if hwnd.is_null() || IsWindow(hwnd) == 0 {
+        return;
+    }
+    const DWMWA_TRANSITIONS_FORCEDISABLED: u32 = 3;
+    let disabled: i32 = 1;
+    let _ = DwmSetWindowAttribute(
+        hwnd,
+        DWMWA_TRANSITIONS_FORCEDISABLED,
+        &disabled as *const i32 as *const c_void,
+        std::mem::size_of::<i32>() as u32,
+    );
+}
+
 pub(crate) struct Theme {
     pub(crate) light_page_brush: isize,
     pub(crate) light_card_brush: isize,
@@ -204,6 +286,48 @@ pub(crate) unsafe fn init_theme() {
 pub(crate) unsafe fn set_text(hwnd: isize, text: &str) {
     let w = wide(text);
     SetWindowTextW(hwnd as HWND, w.as_ptr());
+    // Custom-drawn buttons store their new caption via DefWindowProc but do
+    // not repaint on WM_SETTEXT; invalidate explicitly so live language
+    // switches never leave the previous caption painted on screen.
+    if hwnd != 0 {
+        InvalidateRect(hwnd as HWND, std::ptr::null(), 0);
+    }
+}
+
+// GDI objects are cached per colour instead of being created and destroyed on
+// every paint. Custom controls repaint frequently (hover, focus, logs, timers);
+// reusing brushes/pens removes both flicker and handle churn.
+static BRUSH_CACHE: OnceLock<Mutex<HashMap<u32, isize>>> = OnceLock::new();
+static PEN_CACHE: OnceLock<Mutex<HashMap<u32, isize>>> = OnceLock::new();
+
+unsafe fn cached_brush(color: u32) -> isize {
+    let cache = BRUSH_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(mut map) = cache.lock() {
+        if let Some(handle) = map.get(&color) {
+            return *handle;
+        }
+        let handle = CreateSolidBrush(color) as isize;
+        map.insert(color, handle);
+        return handle;
+    }
+    CreateSolidBrush(color) as isize
+}
+
+unsafe fn cached_pen(color: u32) -> isize {
+    let cache = PEN_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(mut map) = cache.lock() {
+        if let Some(handle) = map.get(&color) {
+            return *handle;
+        }
+        let handle = CreatePen(PS_SOLID as i32, 1, color) as isize;
+        map.insert(color, handle);
+        return handle;
+    }
+    CreatePen(PS_SOLID as i32, 1, color) as isize
+}
+
+pub(crate) unsafe fn fill_rect_color(hdc: HDC, rc: &RECT, color: u32) {
+    FillRect(hdc, rc, cached_brush(color) as HBRUSH);
 }
 
 pub(crate) unsafe fn fill_rounded(
@@ -216,15 +340,46 @@ pub(crate) unsafe fn fill_rounded(
     fill: u32,
     border: u32,
 ) {
-    let brush = CreateSolidBrush(fill);
-    let pen = CreatePen(PS_SOLID as i32, 1, border);
+    let brush = cached_brush(fill);
+    let pen = cached_pen(border);
     let old_brush = SelectObject(hdc, brush as *mut c_void);
     let old_pen = SelectObject(hdc, pen as *mut c_void);
     RoundRect(hdc, left, top, right, bottom, radius, radius);
     SelectObject(hdc, old_brush);
     SelectObject(hdc, old_pen);
-    let _ = DeleteObject(brush as *mut c_void);
-    let _ = DeleteObject(pen as *mut c_void);
+}
+
+/// Paint a window into an off-screen bitmap and blit once, so the user never
+/// sees a partially drawn frame or the default background erase colour.
+pub(crate) unsafe fn draw_double_buffered<F: FnOnce(HDC, i32, i32)>(
+    hwnd: HWND,
+    ps: &PAINTSTRUCT,
+    paint: F,
+) {
+    let mut rc: RECT = std::mem::zeroed();
+    GetClientRect(hwnd, &mut rc);
+    let w = rc.right - rc.left;
+    let h = rc.bottom - rc.top;
+    if w <= 0 || h <= 0 {
+        return;
+    }
+    let mem = CreateCompatibleDC(ps.hdc);
+    if mem.is_null() {
+        paint(ps.hdc, w, h);
+        return;
+    }
+    let bmp = CreateCompatibleBitmap(ps.hdc, w, h);
+    if bmp.is_null() {
+        DeleteDC(mem);
+        paint(ps.hdc, w, h);
+        return;
+    }
+    let old = SelectObject(mem, bmp as *mut c_void);
+    paint(mem, w, h);
+    let _ = BitBlt(ps.hdc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, old);
+    DeleteObject(bmp as *mut c_void);
+    DeleteDC(mem);
 }
 
 pub(crate) fn status_color() -> u32 {

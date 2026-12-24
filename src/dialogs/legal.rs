@@ -1,4 +1,4 @@
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicIsize, Ordering};
 
 use winapi::shared::minwindef::{HINSTANCE, LPARAM, LRESULT, UINT, WPARAM};
 use winapi::shared::windef::{HDC, HWND};
@@ -7,10 +7,10 @@ use winapi::um::wingdi::{
     SetBkMode, SetTextColor, OPAQUE,
 };
 use winapi::um::winuser::{
-    DefWindowProcW, DestroyWindow, GetDlgCtrlID, IsWindow, SetForegroundWindow,
-    WindowFromDC, ES_AUTOVSCROLL,
-    ES_MULTILINE, ES_READONLY, WM_CLOSE,
-    WM_COMMAND, WM_CTLCOLORSTATIC, WM_DESTROY, WM_ERASEBKGND, WM_PAINT, WS_BORDER, WS_VSCROLL,
+    DefWindowProcW, DestroyWindow, GetDlgItem, GetFocus, GetWindow, IsWindow,
+    IsWindowVisible, SetFocus, ES_AUTOVSCROLL, ES_MULTILINE, ES_READONLY, GW_OWNER, VK_ESCAPE,
+    WM_CLOSE, WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_ERASEBKGND,
+    WM_KEYDOWN, WM_PAINT, WS_BORDER, WS_VSCROLL,
 };
 use crate::constants::*;
 use crate::dialogs::settings::*;
@@ -20,14 +20,17 @@ use crate::state::*;
 use crate::theme::*;
 use crate::widgets::*;
 
+static LEGAL_RETURN_FOCUS: AtomicIsize = AtomicIsize::new(0);
+
 pub(crate) unsafe fn open_legal_window(owner: HWND, kind: u8, hinstance: HINSTANCE) {
     let existing = LEGAL_HWND.load(Ordering::SeqCst);
     if existing != 0 && IsWindow(existing as HWND) != 0 {
         DestroyWindow(existing as HWND);
     }
+    LEGAL_RETURN_FOCUS.store(GetFocus() as isize, Ordering::SeqCst);
     LEGAL_KIND.store(kind as u32, Ordering::SeqCst);
     let title = format!("{} · PhoneBridgeSwitch", legal_title(kind));
-    let hwnd = create_dialog_window(LEGAL_CLASS, &title, 760, 600, owner, hinstance, true);
+    let hwnd = create_dialog_window(LEGAL_CLASS, &title, 760, 600, owner, hinstance);
     if hwnd.is_null() {
         return;
     }
@@ -72,8 +75,11 @@ pub(crate) unsafe fn open_legal_window(owner: HWND, kind: u8, hinstance: HINSTAN
         36,
         ID_LEGAL_CLOSE,
     );
-    redraw_all(hwnd);
-    SetForegroundWindow(hwnd);
+    show_dialog_window(hwnd);
+    let close_btn = GetDlgItem(hwnd, ID_LEGAL_CLOSE as i32);
+    if !close_btn.is_null() {
+        SetFocus(close_btn);
+    }
 }
 
 pub(crate) unsafe extern "system" fn legal_proc(
@@ -84,26 +90,32 @@ pub(crate) unsafe extern "system" fn legal_proc(
 ) -> LRESULT {
     match msg {
         WM_PAINT => {
-            paint_page_with_strip(hwnd);
+            paint_page(hwnd);
             0
         }
         WM_ERASEBKGND => 1,
+        WM_CTLCOLOREDIT => {
+            let hdc = wparam as HDC;
+            let p = palette();
+            SetBkMode(hdc, OPAQUE as i32);
+            SetBkColor(hdc, p.input);
+            SetTextColor(hdc, p.text);
+            theme().input_brush() as LRESULT
+        }
         WM_CTLCOLORSTATIC => {
             let hdc = wparam as HDC;
-            let ctl = WindowFromDC(hdc);
-            let id = if ctl.is_null() { 0 } else { GetDlgCtrlID(ctl) as usize };
             let p = palette();
-            if id == ID_LEGAL_TEXT {
-                SetBkMode(hdc, OPAQUE as i32);
-                SetBkColor(hdc, p.input);
-                SetTextColor(hdc, p.text);
-                theme().input_brush() as LRESULT
-            } else {
-                SetBkMode(hdc, OPAQUE as i32);
-                SetBkColor(hdc, p.page);
-                SetTextColor(hdc, p.text);
-                theme().page_brush() as LRESULT
+            SetBkMode(hdc, OPAQUE as i32);
+            SetBkColor(hdc, p.page);
+            SetTextColor(hdc, p.text);
+            theme().page_brush() as LRESULT
+        }
+        WM_KEYDOWN => {
+            if wparam == VK_ESCAPE as WPARAM {
+                DestroyWindow(hwnd);
+                return 0;
             }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_COMMAND => {
             let id = (wparam & 0xffff) as usize;
@@ -119,6 +131,13 @@ pub(crate) unsafe extern "system" fn legal_proc(
         WM_DESTROY => {
             if LEGAL_HWND.load(Ordering::SeqCst) == hwnd as isize {
                 LEGAL_HWND.store(0, Ordering::SeqCst);
+            }
+            let owner = GetWindow(hwnd, GW_OWNER);
+            let return_focus = LEGAL_RETURN_FOCUS.swap(0, Ordering::SeqCst) as HWND;
+            if !return_focus.is_null() && IsWindow(return_focus) != 0 && IsWindowVisible(return_focus) != 0 {
+                SetFocus(return_focus);
+            } else if !owner.is_null() && IsWindow(owner) != 0 {
+                SetFocus(owner);
             }
             0
         }

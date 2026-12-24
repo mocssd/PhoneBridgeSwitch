@@ -27,6 +27,9 @@ pub const LOG_KEEP_MAX: u32 = 50;
 pub const BACKUP_KEEP_DEFAULT: u32 = 5;
 pub const BACKUP_KEEP_MIN: u32 = 1;
 pub const BACKUP_KEEP_MAX: u32 = 100;
+pub const DEFAULT_PORT: u16 = 8080;
+pub const PORT_MIN: u16 = 1024;
+pub const PORT_MAX: u16 = 65535;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppSettings {
@@ -40,6 +43,12 @@ pub struct AppSettings {
     pub log_keep: u32,
     /// Number of backup-* folders to keep under backups\.
     pub backup_keep: u32,
+    /// Preferred ADB device serial; empty means auto-select the first online device.
+    pub adb_serial: String,
+    /// Local 127.0.0.1 port that ADB forwards to this PC.
+    pub local_port: u16,
+    /// HTTP proxy port reported by Every Proxy on the phone.
+    pub remote_port: u16,
 }
 
 impl Default for AppSettings {
@@ -53,6 +62,9 @@ impl Default for AppSettings {
             legal_accepted: false,
             log_keep: LOG_KEEP_DEFAULT,
             backup_keep: BACKUP_KEEP_DEFAULT,
+            adb_serial: String::new(),
+            local_port: DEFAULT_PORT,
+            remote_port: DEFAULT_PORT,
         }
     }
 }
@@ -63,6 +75,46 @@ pub fn clamp_log_keep(v: u32) -> u32 {
 
 pub fn clamp_backup_keep(v: u32) -> u32 {
     v.clamp(BACKUP_KEEP_MIN, BACKUP_KEEP_MAX)
+}
+
+/// Ports outside the unprivileged range fall back to the default 8080.
+pub fn clamp_port(v: u16) -> u16 {
+    if (PORT_MIN..=PORT_MAX).contains(&v) {
+        v
+    } else {
+        DEFAULT_PORT
+    }
+}
+
+/// Parse a user-entered port, returning None unless it is an integer in 1024–65535.
+pub fn parse_port_text(text: &str) -> Option<u16> {
+    let v = text.trim().parse::<u16>().ok()?;
+    if (PORT_MIN..=PORT_MAX).contains(&v) {
+        Some(v)
+    } else {
+        None
+    }
+}
+
+/// ADB serials are command-line arguments; keep them short and whitespace-free.
+pub fn normalize_adb_serial(text: &str) -> String {
+    let s = text.trim();
+    if s.is_empty()
+        || s.len() > 128
+        || s.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        String::new()
+    } else {
+        s.to_string()
+    }
+}
+
+pub fn local_proxy_addr() -> String {
+    format!("127.0.0.1:{}", current_settings().local_port)
+}
+
+pub fn local_proxy_url() -> String {
+    format!("http://{}", local_proxy_addr())
 }
 
 static SETTINGS: OnceLock<Mutex<AppSettings>> = OnceLock::new();
@@ -198,6 +250,23 @@ fn parse_settings_text(text: &str) -> AppSettings {
                     out.backup_keep = clamp_backup_keep(n);
                 }
             }
+            "adb_serial_hex" => {
+                out.adb_serial = decode_text(v)
+                    .map(|s| normalize_adb_serial(&s))
+                    .unwrap_or_default();
+            }
+            "local_port" => {
+                out.local_port = v
+                    .parse::<u16>()
+                    .map(clamp_port)
+                    .unwrap_or(DEFAULT_PORT);
+            }
+            "remote_port" => {
+                out.remote_port = v
+                    .parse::<u16>()
+                    .map(clamp_port)
+                    .unwrap_or(DEFAULT_PORT);
+            }
             // Unknown keys (including legacy update_url_hex) are intentionally ignored.
             _ => {}
         }
@@ -239,6 +308,12 @@ fn render_settings_text(s: &AppSettings) -> String {
         "legal_accepted={}\n",
         if s.legal_accepted { 1 } else { 0 }
     ));
+    body.push_str(&format!(
+        "adb_serial_hex={}\n",
+        encode_text(&normalize_adb_serial(&s.adb_serial))
+    ));
+    body.push_str(&format!("local_port={}\n", clamp_port(s.local_port)));
+    body.push_str(&format!("remote_port={}\n", clamp_port(s.remote_port)));
     body
 }
 
@@ -469,10 +544,52 @@ mod tests {
         let s = AppSettings::default();
         assert_eq!(s.log_keep, 3);
         assert_eq!(s.backup_keep, 5);
+        assert_eq!(s.adb_serial, "");
+        assert_eq!(s.local_port, DEFAULT_PORT);
+        assert_eq!(s.remote_port, DEFAULT_PORT);
         assert_eq!(clamp_log_keep(0), LOG_KEEP_MIN);
         assert_eq!(clamp_log_keep(999), LOG_KEEP_MAX);
         assert_eq!(clamp_backup_keep(0), BACKUP_KEEP_MIN);
         assert_eq!(clamp_backup_keep(999), BACKUP_KEEP_MAX);
+        assert_eq!(clamp_port(0), DEFAULT_PORT);
+        assert_eq!(clamp_port(1023), DEFAULT_PORT);
+        assert_eq!(clamp_port(PORT_MIN), PORT_MIN);
+        assert_eq!(clamp_port(PORT_MAX), PORT_MAX);
+        assert_eq!(parse_port_text(" 18080 "), Some(18080));
+        assert_eq!(parse_port_text("1023"), None);
+        assert_eq!(parse_port_text("65536"), None);
+        assert_eq!(parse_port_text("abc"), None);
+    }
+
+    #[test]
+    fn device_and_ports_roundtrip_and_legacy_defaults() {
+        let text = "\
+adb_serial_hex=524b313233343536
+local_port=18080
+remote_port=8888
+";
+        let parsed = parse_settings_text(text);
+        assert_eq!(parsed.adb_serial, "RK123456");
+        assert_eq!(parsed.local_port, 18080);
+        assert_eq!(parsed.remote_port, 8888);
+        let rendered = render_settings_text(&parsed);
+        assert!(rendered.contains("adb_serial_hex=524b313233343536"));
+        assert!(rendered.contains("local_port=18080"));
+        assert!(rendered.contains("remote_port=8888"));
+
+        let reparsed = parse_settings_text(&rendered);
+        assert_eq!(reparsed.adb_serial, parsed.adb_serial);
+        assert_eq!(reparsed.local_port, 18080);
+        assert_eq!(reparsed.remote_port, 8888);
+
+        let clamped = parse_settings_text("local_port=80\nremote_port=70000\n");
+        assert_eq!(clamped.local_port, DEFAULT_PORT);
+        assert_eq!(clamped.remote_port, DEFAULT_PORT);
+
+        let legacy = parse_settings_text("language=zh\nlog_keep=4\n");
+        assert_eq!(legacy.adb_serial, "");
+        assert_eq!(legacy.local_port, DEFAULT_PORT);
+        assert_eq!(legacy.remote_port, DEFAULT_PORT);
     }
 
     #[test]

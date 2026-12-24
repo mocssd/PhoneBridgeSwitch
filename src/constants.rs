@@ -11,11 +11,17 @@ pub(crate) const LEGAL_CLASS: &str = "PhoneBridgeSwitchLegalWnd";
 pub(crate) const LOGIN_CLASS: &str = "PhoneBridgeSwitchLoginWnd";
 pub(crate) const CONSENT_CLASS: &str = "PhoneBridgeSwitchConsentWnd";
 pub(crate) const UPDATE_CLASS: &str = "PhoneBridgeSwitchUpdateWnd";
+pub(crate) const LABEL_CLASS: &str = "PhoneBridgeSwitchLabel";
+pub(crate) const EDIT_CLASS: &str = "PhoneBridgeSwitchEdit";
+pub(crate) const COMBO_CLASS: &str = "PhoneBridgeSwitchCombo";
+pub(crate) const COMBO_POPUP_CLASS: &str = "PhoneBridgeSwitchComboPopup";
+pub(crate) const MSGBOX_CLASS: &str = "PhoneBridgeSwitchMessageBox";
 pub(crate) const APP_ICON_ID: usize = 1;
 pub(crate) const TIMER_ID: usize = 1;
 pub(crate) const WM_TRAY: UINT = WM_APP + 1;
 pub(crate) const WM_UPDATE_RESULT: UINT = WM_APP + 2;
-pub(crate) const EM_SETCUEBANNER: UINT = 0x1501;
+pub(crate) const WM_MSGBOX_DONE: UINT = WM_APP + 5;
+pub(crate) const WM_APP_DEVICES_READY: UINT = WM_APP + 6;
 
 // Button / action IDs
 pub(crate) const ID_ENABLE: usize = 101;
@@ -29,6 +35,9 @@ pub(crate) const ID_CHECK_UPDATE: usize = 108;
 pub(crate) const ID_TRAY_SHOW: usize = 201;
 pub(crate) const ID_TRAY_EXIT: usize = 202;
 pub(crate) const ID_PROG_CLOSE: usize = 203;
+pub(crate) const ID_MSGBOX_OK: usize = 490;
+pub(crate) const ID_MSGBOX_YES: usize = 491;
+pub(crate) const ID_MSGBOX_NO: usize = 492;
 
 // Settings dialog control IDs
 pub(crate) const ID_SET_USER: usize = 400;
@@ -47,7 +56,12 @@ pub(crate) const ID_SET_SAVE: usize = 412;
 pub(crate) const ID_SET_CLOSE: usize = 413;
 pub(crate) const ID_SET_LOG_KEEP: usize = 414;
 pub(crate) const ID_SET_BACKUP_KEEP: usize = 415;
+pub(crate) const ID_SET_ADB_REFRESH: usize = 416;
 pub(crate) const ID_SET_CHECK_UPDATE: usize = 417;
+pub(crate) const ID_SET_ADB_SERIAL: usize = 418;
+pub(crate) const ID_SET_LOCAL_PORT: usize = 419;
+// Historic numeric values kept stable; 420 already belongs to ID_LEGAL_CLOSE.
+pub(crate) const ID_SET_REMOTE_PORT: usize = 421;
 pub(crate) const ID_LEGAL_CLOSE: usize = 420;
 pub(crate) const ID_LOGIN_USER: usize = 430;
 pub(crate) const ID_LOGIN_PW: usize = 431;
@@ -105,6 +119,14 @@ pub(crate) const ID_SET_UPDATE_SOURCE: usize = 524;
 pub(crate) const ID_SET_UPDATE_STATUS: usize = 525;
 pub(crate) const ID_SET_LOG_HINT: usize = 526;
 pub(crate) const ID_SET_BACKUP_HINT: usize = 527;
+pub(crate) const ID_SET_DEVICE_TITLE: usize = 528;
+pub(crate) const ID_SET_DEVICE_DESC: usize = 529;
+pub(crate) const ID_SET_ADB_LABEL: usize = 532;
+pub(crate) const ID_SET_LOCAL_LABEL: usize = 533;
+pub(crate) const ID_SET_REMOTE_LABEL: usize = 534;
+pub(crate) const ID_SET_LOCAL_HINT: usize = 535;
+pub(crate) const ID_SET_REMOTE_HINT: usize = 536;
+pub(crate) const ID_SET_DEVICE_HINT: usize = 537;
 pub(crate) const ID_SET_LEGAL_TITLE: usize = 530;
 pub(crate) const ID_SET_LEGAL_DESC: usize = 531;
 pub(crate) const ID_LEGAL_TITLE: usize = 540;
@@ -131,6 +153,12 @@ pub(crate) const ID_UPDATE_REPO_LABEL: usize = 578;
 pub(crate) const ID_UPDATE_DOWNLOAD_LABEL: usize = 579;
 pub(crate) const ID_UPDATE_SHA_LABEL: usize = 580;
 pub(crate) const ID_UPDATE_HINT: usize = 581;
+// Settings page card backgrounds (not interactive; used only for layout)
+pub(crate) const ID_SET_PANEL_ACC: usize = 600;
+pub(crate) const ID_SET_PANEL_DEVICE: usize = 601;
+pub(crate) const ID_SET_PANEL_APP: usize = 602;
+pub(crate) const ID_SET_PANEL_STORE: usize = 603;
+pub(crate) const ID_SET_PANEL_LEGAL: usize = 604;
 
 // Button visual styles
 pub(crate) const BTN_PRIMARY: usize = 0;

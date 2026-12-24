@@ -12,12 +12,12 @@ use winapi::um::winuser::{
     BeginPaint,
     CreateWindowExW, DefWindowProcW, DrawIconEx,
     DrawTextW, EndPaint, FillRect,
-    GetCapture, GetClientRect, GetDlgCtrlID, GetParent, GetWindowLongPtrW, GetWindowTextLengthW, GetWindowTextW,
+    GetCapture, GetClientRect, GetDlgCtrlID, GetFocus, GetKeyState, GetNextDlgTabItem, GetParent, GetWindowLongPtrW, GetWindowTextLengthW, GetWindowTextW,
     InvalidateRect, IsWindowEnabled, LoadCursorW, PAINTSTRUCT, PtInRect, RedrawWindow, ReleaseCapture, SendMessageW, SetCapture, SetCursor,
     SetFocus, SetWindowLongPtrW, SetWindowPos, TrackMouseEvent, DT_CENTER, DT_NOPREFIX,
     DT_SINGLELINE, DT_VCENTER, HTCLIENT, IDC_HAND,
-    RDW_ALLCHILDREN, RDW_ERASE, RDW_INVALIDATE, RDW_UPDATENOW, SS_LEFT, SS_NOPREFIX, SWP_NOMOVE, SWP_NOSIZE, TME_LEAVE, TRACKMOUSEEVENT, VK_SPACE, WM_CAPTURECHANGED,
-    WM_COMMAND, WM_ENABLE, WM_ERASEBKGND,
+    RDW_ALLCHILDREN, RDW_INVALIDATE, RDW_UPDATENOW, SWP_NOMOVE, SWP_NOSIZE, TME_LEAVE, TRACKMOUSEEVENT, VK_ESCAPE, VK_SHIFT, VK_SPACE, VK_TAB, WM_CAPTURECHANGED,
+    WM_COMMAND, WM_ENABLE, WM_ERASEBKGND, WM_KILLFOCUS, WM_MOUSEWHEEL, WM_SETFOCUS,
     WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE, WM_MOUSEMOVE, WM_PAINT,
     WM_SETCURSOR, WS_CHILD, WS_CLIPSIBLINGS, WS_TABSTOP, WS_VISIBLE, SWP_NOACTIVATE,
 };
@@ -25,39 +25,10 @@ use crate::constants::*;
 use crate::theme::*;
 use crate::state::*;
 
-pub(crate) unsafe fn create_label(
-    parent: HWND,
-    hinstance: HINSTANCE,
-    text: &str,
-    x: i32,
-    y: i32,
-    w: i32,
-    h: i32,
-    id: usize,
-    font: isize,
-    extra_style: DWORD,
-) -> HWND {
-    let class_w = wide("STATIC");
-    let text_w = wide(text);
-    let hwnd = CreateWindowExW(
-        0,
-        class_w.as_ptr(),
-        text_w.as_ptr(),
-        WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX | extra_style,
-        x,
-        y,
-        w,
-        h,
-        parent,
-        id as usize as HMENU,
-        hinstance,
-        std::ptr::null_mut(),
-    );
-    if !hwnd.is_null() {
-        SendMessageW(hwnd, 0x0030, font as WPARAM, 1); // WM_SETFONT
-    }
-    hwnd
-}
+pub(crate) use crate::controls::{
+    combo_add_item, combo_clear, combo_select_index, combo_selected_data,
+    create_combo, create_edit, create_label, set_cue_banner,
+};
 
 pub(crate) unsafe fn create_panel(
     parent: HWND,
@@ -70,12 +41,15 @@ pub(crate) unsafe fn create_panel(
 ) -> HWND {
     let class_w = wide(PANEL_CLASS);
     let empty = wide("");
-    // Background cards must NEVER sit above interactive controls in the child
-    // Z-order, otherwise they silently swallow every mouse click (and the hit
-    // test returns the panel instead of the button). WS_EX_TRANSPARENT makes
-    // the card click-through; HWND_BOTTOM keeps it underneath all content.
+    // Background cards are opaque windows and MUST stay in the normal child
+    // clipping set. WS_EX_TRANSPARENT told Windows that the parent does not
+    // need to clip around this child, so any parent repaint (live language
+    // switch, theme refresh, invalidation) erased the card back to page colour
+    // and left only the labels/buttons painting their own rectangular patches.
+    // HWND_BOTTOM below keeps the cards under every interactive control, so
+    // they do not swallow clicks either.
     let hwnd = CreateWindowExW(
-        0x00000020, // WS_EX_TRANSPARENT
+        0,
         class_w.as_ptr(),
         empty.as_ptr(),
         WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
@@ -136,48 +110,6 @@ pub(crate) unsafe fn create_button(
     hwnd
 }
 
-pub(crate) unsafe fn create_edit(
-    parent: HWND,
-    hinstance: HINSTANCE,
-    text: &str,
-    x: i32,
-    y: i32,
-    w: i32,
-    h: i32,
-    id: usize,
-    font: isize,
-    extra_style: DWORD,
-) -> HWND {
-    let class_w = wide("EDIT");
-    let text_w = wide(text);
-    let hwnd = CreateWindowExW(
-        0,
-        class_w.as_ptr(),
-        text_w.as_ptr(),
-        WS_CHILD | WS_VISIBLE | WS_TABSTOP | extra_style,
-        x,
-        y,
-        w,
-        h,
-        parent,
-        id as usize as HMENU,
-        hinstance,
-        std::ptr::null_mut(),
-    );
-    if !hwnd.is_null() {
-        SendMessageW(hwnd, 0x0030, font as WPARAM, 1);
-    }
-    hwnd
-}
-
-pub(crate) unsafe fn set_cue_banner(edit: HWND, text: &str) {
-    if edit.is_null() {
-        return;
-    }
-    let w = wide(text);
-    SendMessageW(edit, EM_SETCUEBANNER, 1, w.as_ptr() as LPARAM);
-}
-
 pub(crate) unsafe fn get_control_text(hwnd: isize) -> String {
     if hwnd == 0 {
         return String::new();
@@ -192,11 +124,14 @@ pub(crate) unsafe fn get_control_text(hwnd: isize) -> String {
 }
 
 pub(crate) unsafe fn redraw_all(hwnd: HWND) {
+    // Never ask Windows to erase the background: all windows paint every pixel
+    // themselves via an off-screen buffer. RDW_ERASE is the classic source of
+    // the white flash when dialogs or settings open.
     RedrawWindow(
         hwnd,
         std::ptr::null(),
         std::ptr::null_mut(),
-        RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW,
+        RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW,
     );
 }
 
@@ -213,31 +148,32 @@ pub(crate) unsafe extern "system" fn panel_proc(
     match msg {
         WM_PAINT => {
             let mut ps: PAINTSTRUCT = std::mem::zeroed();
-            let hdc = BeginPaint(hwnd, &mut ps);
-            let mut rc: RECT = std::mem::zeroed();
-            GetClientRect(hwnd, &mut rc);
+            let _hdc = BeginPaint(hwnd, &mut ps);
             let style = GetWindowLongPtrW(hwnd, 0);
-            let p = palette();
-            let page_brush = theme().page_brush() as HBRUSH;
-            FillRect(hdc, &rc, page_brush);
-            if style == 1 {
-                fill_rounded(hdc, 0, 0, rc.right, rc.bottom, 28, p.header, p.header);
-                let icon = APP_ICON.load(Ordering::Relaxed) as HICON;
-                if !icon.is_null() {
-                    DrawIconEx(hdc, 26, 38, icon, 56, 56, 0, std::ptr::null_mut(), 3);
+            draw_double_buffered(hwnd, &ps, |hdc, w, h| unsafe {
+                let rc = RECT { left: 0, top: 0, right: w, bottom: h };
+                let p = palette();
+                let page_brush = theme().page_brush() as HBRUSH;
+                FillRect(hdc, &rc, page_brush);
+                if style == 1 {
+                    fill_rounded(hdc, 0, 0, rc.right, rc.bottom, 28, p.header, p.header);
+                    let icon = APP_ICON.load(Ordering::Relaxed) as HICON;
+                    if !icon.is_null() {
+                        DrawIconEx(hdc, 26, 38, icon, 56, 56, 0, std::ptr::null_mut(), 3);
+                    }
+                } else {
+                    fill_rounded(
+                        hdc,
+                        0,
+                        0,
+                        rc.right,
+                        rc.bottom,
+                        28,
+                        p.card,
+                        p.border,
+                    );
                 }
-            } else {
-                fill_rounded(
-                    hdc,
-                    0,
-                    0,
-                    rc.right,
-                    rc.bottom,
-                    28,
-                    p.card,
-                    p.border,
-                );
-            }
+            });
             EndPaint(hwnd, &mut ps);
             0
         }
@@ -264,10 +200,10 @@ pub(crate) unsafe extern "system" fn button_proc(
     match msg {
         WM_PAINT => {
             let mut ps: PAINTSTRUCT = std::mem::zeroed();
-            let hdc = BeginPaint(hwnd, &mut ps);
-            let mut rc: RECT = std::mem::zeroed();
-            GetClientRect(hwnd, &mut rc);
-            let style = GetWindowLongPtrW(hwnd, 0);
+            let _hdc = BeginPaint(hwnd, &mut ps);
+            draw_double_buffered(hwnd, &ps, |hdc, w, h| unsafe {
+                let mut rc = RECT { left: 0, top: 0, right: w, bottom: h };
+                let style = GetWindowLongPtrW(hwnd, 0);
             let hover = GetWindowLongPtrW(hwnd, 8) != 0;
             let pressed = GetWindowLongPtrW(hwnd, 16) != 0;
             let enabled = IsWindowEnabled(hwnd) != 0;
@@ -363,6 +299,11 @@ pub(crate) unsafe extern "system" fn button_proc(
             FillRect(hdc, &rc, surface as HBRUSH);
 
             fill_rounded(hdc, 0, 0, rc.right, rc.bottom, 20, bg, border);
+            if enabled && GetFocus() == hwnd {
+                // 2px accent focus ring, always visible in both themes.
+                fill_rounded(hdc, 1, 1, rc.right - 1, rc.bottom - 1, 19, bg, p.accent);
+                fill_rounded(hdc, 2, 2, rc.right - 2, rc.bottom - 2, 18, bg, p.accent);
+            }
             let text = button_text(hwnd);
             let font = if style == BTN_LINK as isize {
                 theme().font_log as HFONT
@@ -382,6 +323,7 @@ pub(crate) unsafe extern "system" fn button_proc(
                 DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
             );
             SelectObject(hdc, old_font);
+            });
             EndPaint(hwnd, &mut ps);
             0
         }
@@ -443,8 +385,30 @@ pub(crate) unsafe extern "system" fn button_proc(
             InvalidateRect(hwnd, std::ptr::null(), 0);
             0
         }
+        WM_SETFOCUS => {
+            InvalidateRect(hwnd, std::ptr::null(), 0);
+            0
+        }
+        WM_KILLFOCUS => {
+            InvalidateRect(hwnd, std::ptr::null(), 0);
+            0
+        }
+        WM_MOUSEWHEEL => SendMessageW(GetParent(hwnd), WM_MOUSEWHEEL, wparam, lparam),
         WM_KEYDOWN => {
-            if wparam == VK_SPACE as WPARAM && IsWindowEnabled(hwnd) != 0 {
+            if wparam == VK_ESCAPE as WPARAM {
+                // Let the owning window decide (message boxes close; others ignore).
+                return SendMessageW(GetParent(hwnd), WM_KEYDOWN, wparam, lparam);
+            }
+            if wparam == VK_TAB as WPARAM {
+                let parent = GetParent(hwnd);
+                let shift = (GetKeyState(VK_SHIFT as i32) as u16 & 0x8000) != 0;
+                let next = GetNextDlgTabItem(parent, hwnd, if shift { 1 } else { 0 });
+                if !next.is_null() {
+                    SetFocus(next);
+                }
+                return 0;
+            }
+            if (wparam == VK_SPACE as WPARAM || wparam == 0x0D) && IsWindowEnabled(hwnd) != 0 {
                 let id = GetDlgCtrlID(hwnd) as WPARAM;
                 SendMessageW(GetParent(hwnd), WM_COMMAND, id, hwnd as LPARAM);
                 return 0;
@@ -480,34 +444,35 @@ pub(crate) unsafe extern "system" fn progress_bar_proc(
     match msg {
         WM_PAINT => {
             let mut ps: PAINTSTRUCT = std::mem::zeroed();
-            let hdc = BeginPaint(hwnd, &mut ps);
-            let mut rc: RECT = std::mem::zeroed();
-            GetClientRect(hwnd, &mut rc);
-            let p = palette();
-            fill_rounded(
-                hdc,
-                0,
-                0,
-                rc.right,
-                rc.bottom,
-                rc.bottom,
-                p.bar_track,
-                p.bar_track_border,
-            );
-            let percent = GetWindowLongPtrW(hwnd, 0).clamp(0, 100) as i32;
-            if percent > 0 && rc.right > 8 && rc.bottom > 4 {
-                let inner_w = ((rc.right - 4) * percent / 100).max(3);
+            let _hdc = BeginPaint(hwnd, &mut ps);
+            draw_double_buffered(hwnd, &ps, |hdc, w, h| unsafe {
+                let rc = RECT { left: 0, top: 0, right: w, bottom: h };
+                let p = palette();
                 fill_rounded(
                     hdc,
-                    2,
-                    2,
-                    2 + inner_w,
-                    rc.bottom - 2,
-                    (rc.bottom - 4).max(1),
-                    p.accent,
-                    p.accent,
+                    0,
+                    0,
+                    rc.right,
+                    rc.bottom,
+                    rc.bottom,
+                    p.bar_track,
+                    p.bar_track_border,
                 );
-            }
+                let percent = GetWindowLongPtrW(hwnd, 0).clamp(0, 100) as i32;
+                if percent > 0 && rc.right > 8 && rc.bottom > 4 {
+                    let inner_w = ((rc.right - 4) * percent / 100).max(3);
+                    fill_rounded(
+                        hdc,
+                        2,
+                        2,
+                        2 + inner_w,
+                        rc.bottom - 2,
+                        (rc.bottom - 4).max(1),
+                        p.accent,
+                        p.accent,
+                    );
+                }
+            });
             EndPaint(hwnd, &mut ps);
             0
         }

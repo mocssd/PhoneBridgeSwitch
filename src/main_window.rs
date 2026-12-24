@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use winapi::shared::minwindef::{HINSTANCE, LPARAM, LRESULT, UINT, WPARAM};
-use winapi::shared::windef::{HBRUSH, HDC, HWND, RECT};
+use winapi::shared::windef::{HDC, HWND, RECT};
 use winapi::um::libloaderapi::GetModuleHandleW;
 use winapi::um::wingdi::{
     SetBkColor,
@@ -11,14 +11,13 @@ use winapi::um::wingdi::{
 };
 use winapi::um::winuser::{
     AdjustWindowRectEx, BeginPaint,
-    CreateWindowExW, DefWindowProcW, DestroyWindow, EnableWindow, EndPaint, EnumChildWindows, FillRect, GetClientRect, GetClassNameW, GetDlgCtrlID, GetWindowRect, GetWindowTextLengthW,
-    InvalidateRect, IsWindow, PAINTSTRUCT, PostQuitMessage, SendMessageW, SetForegroundWindow, SetWindowPos,
-    SetWindowTextW, ShowWindow,
-    WindowFromDC, EM_SCROLLCARET, EM_SETSEL, ES_AUTOVSCROLL,
-    ES_MULTILINE, ES_READONLY, SS_RIGHT, SWP_NOZORDER, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_SHOWWINDOW, SW_HIDE, SW_SHOW, WM_ACTIVATE, WM_CLOSE,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, EnableWindow, EndPaint, EnumChildWindows, GetClientRect, GetClassNameW, GetDlgCtrlID, GetWindowRect, GetWindowTextLengthW,
+    InvalidateRect, IsWindow, PAINTSTRUCT, PostQuitMessage, RedrawWindow, SendMessageW, SetForegroundWindow, SetWindowPos,
+    SetWindowTextW, ShowWindow, EM_SCROLLCARET, EM_SETSEL, ES_AUTOVSCROLL,
+    ES_MULTILINE, ES_READONLY, SS_RIGHT, SWP_NOZORDER, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOW, WM_ACTIVATE, WM_CLOSE,
+    RDW_ALLCHILDREN, RDW_INVALIDATE,
     WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_PAINT, WM_SHOWWINDOW, WM_SIZE, WM_TIMER, WS_CAPTION, WS_CHILD,
-    WS_CLIPCHILDREN, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_POPUP,
+    WS_CLIPCHILDREN, WS_EX_COMPOSITED, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_POPUP,
     WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE, WS_VSCROLL, SWP_NOACTIVATE, SIZE_MINIMIZED,
     MINMAXINFO,
 };
@@ -65,20 +64,21 @@ pub(crate) unsafe extern "system" fn progress_proc(
     match msg {
         WM_PAINT => {
             let mut ps: PAINTSTRUCT = std::mem::zeroed();
-            let hdc = BeginPaint(hwnd, &mut ps);
-            let mut rc: RECT = std::mem::zeroed();
-            GetClientRect(hwnd, &mut rc);
-            let p = palette();
-            FillRect(hdc, &rc, theme().card_brush() as HBRUSH);
-            // Thin brand accent strip at the top of the dialog.
-            fill_rounded(hdc, 0, 0, rc.right, 7, 0, p.accent, p.accent);
+            let _hdc = BeginPaint(hwnd, &mut ps);
+            draw_double_buffered(hwnd, &ps, |hdc, w, h| unsafe {
+                let rc = RECT { left: 0, top: 0, right: w, bottom: h };
+                let p = palette();
+                fill_rect_color(hdc, &rc, p.card);
+                // Thin brand accent strip at the top of the dialog.
+                fill_rounded(hdc, 0, 0, rc.right, 7, 0, p.accent, p.accent);
+            });
             EndPaint(hwnd, &mut ps);
             0
         }
         WM_ERASEBKGND => 1,
         WM_CTLCOLORSTATIC => {
             let hdc = wparam as HDC;
-            let ctl = WindowFromDC(hdc);
+            let ctl = lparam as HWND;
             let id = if ctl.is_null() { 0 } else { GetDlgCtrlID(ctl) as usize };
             let p = palette();
             SetBkMode(hdc, OPAQUE as i32);
@@ -215,6 +215,21 @@ pub(crate) fn badge_text(snap: &UiSnapshot) -> &'static str {
     }
 }
 
+pub(crate) fn proxy_addr_info_text() -> String {
+    let cfg = current_settings();
+    if is_en() {
+        format!(
+            "IP 127.0.0.1  ·  Port {}  ·  Auth: none\nPath: PC → ADB / USB → phone Every Proxy {}",
+            cfg.local_port, cfg.remote_port
+        )
+    } else {
+        format!(
+            "IP 127.0.0.1  ·  端口 {}  ·  认证：无\n路径：本机 → ADB / USB → 手机 Every Proxy {}",
+            cfg.local_port, cfg.remote_port
+        )
+    }
+}
+
 pub(crate) unsafe fn dismiss_progress(rt: &Runtime) {
     if let Ok(mut s) = rt.shared.lock() {
         s.progress = None;
@@ -254,10 +269,10 @@ pub(crate) unsafe fn create_progress_window(owner: HWND, hinstance: HINSTANCE, p
     let class_w = wide(PROGRESS_CLASS);
     let title_w = wide(if p.title.is_empty() { default_title.as_str() } else { &p.title });
     let hwnd = CreateWindowExW(
-        0,
+        WS_EX_COMPOSITED,
         class_w.as_ptr(),
         title_w.as_ptr(),
-        style | WS_VISIBLE,
+        style,
         x,
         y,
         w,
@@ -300,16 +315,7 @@ pub(crate) unsafe fn create_progress_window(owner: HWND, hinstance: HINSTANCE, p
         ShowWindow(close, if p.done { SW_SHOW } else { SW_HIDE });
     }
 
-    SetForegroundWindow(hwnd);
-    SetWindowPos(
-        hwnd,
-        std::ptr::null_mut(),
-        0,
-        0,
-        0,
-        0,
-        SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
-    );
+    show_dialog_window(hwnd);
 
     Some(ProgressHandles {
         hwnd: hwnd as isize,
@@ -389,6 +395,8 @@ pub(crate) unsafe fn update_ui(rt: &Runtime, hinstance: HINSTANCE) {
         Err(_) => return,
     };
     set_text(controls.header_badge, badge_text(&snap));
+    set_text(controls.addr_value, &local_proxy_url());
+    set_text(controls.addr_info, &proxy_addr_info_text());
     STATUS_KIND.store(snap.status_kind as u32, Ordering::Relaxed);
     set_text(controls.status_main, &snap.status_main);
     set_text(controls.detail, &snap.detail);
@@ -488,10 +496,11 @@ pub(crate) unsafe fn handle_main_command(hwnd: HWND, id: usize) {
             }
         }
         ID_COPY_ADDR => {
-            copy_to_clipboard(hwnd, "http://127.0.0.1:8080");
+            let url = local_proxy_url();
+            copy_to_clipboard(hwnd, &url);
             let msg = tr(
-                "已复制本地代理地址: http://127.0.0.1:8080",
-                "Copied local proxy address: http://127.0.0.1:8080",
+                &format!("已复制本地代理地址: {}", url),
+                &format!("Copied local proxy address: {}", url),
             );
             push_log_level(&rt.shared, "INFO", &msg);
         }
@@ -569,6 +578,7 @@ pub(crate) unsafe extern "system" fn wnd_proc(
                         layout_main_controls(hwnd, &c);
                     }
                 }
+                resize_settings_page(hwnd);
                 redraw_all(hwnd);
             }
             0
@@ -580,7 +590,7 @@ pub(crate) unsafe extern "system" fn wnd_proc(
         }
         WM_CTLCOLORSTATIC => {
             let hdc = wparam as HDC;
-            let ctl = WindowFromDC(hdc);
+            let ctl = lparam as HWND;
             let id = if ctl.is_null() { 0 } else { GetDlgCtrlID(ctl) as usize };
             let p = palette();
             let header = matches!(id, ID_HDR_TITLE | ID_HDR_SUB | ID_HDR_BADGE);
@@ -621,23 +631,41 @@ pub(crate) unsafe extern "system" fn wnd_proc(
             SetTextColor(hdc, p.text2);
             theme().card_brush() as LRESULT
         }
-        WM_ERASEBKGND => {
-            let hdc = wparam as HDC;
-            let mut rc: RECT = std::mem::zeroed();
-            GetClientRect(hwnd, &mut rc);
-            FillRect(hdc, &rc, theme().page_brush() as HBRUSH);
-            1
+        WM_PAINT => {
+            let mut ps: PAINTSTRUCT = std::mem::zeroed();
+            let _hdc = BeginPaint(hwnd, &mut ps);
+            draw_double_buffered(hwnd, &ps, |hdc, w, h| unsafe {
+                let rc = RECT { left: 0, top: 0, right: w, bottom: h };
+                let p = palette();
+                fill_rect_color(hdc, &rc, p.page);
+            });
+            EndPaint(hwnd, &mut ps);
+            0
         }
+        WM_ERASEBKGND => 1,
         WM_ACTIVATE => {
             let state = (wparam as u32) & 0xffff;
             if state != 0 {
-                redraw_all(hwnd);
+                // Invalidating only the root leaves child panels stale after
+                // a modal dialog deactivates/reactivates the window. Queue
+                // the whole tree without RDW_UPDATENOW so nothing blocks.
+                RedrawWindow(
+                    hwnd,
+                    std::ptr::null(),
+                    std::ptr::null_mut(),
+                    RDW_INVALIDATE | RDW_ALLCHILDREN,
+                );
             }
             DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_SHOWWINDOW => {
             if wparam != 0 {
-                redraw_all(hwnd);
+                RedrawWindow(
+                    hwnd,
+                    std::ptr::null(),
+                    std::ptr::null_mut(),
+                    RDW_INVALIDATE | RDW_ALLCHILDREN,
+                );
             }
             DefWindowProcW(hwnd, msg, wparam, lparam)
         }
@@ -744,7 +772,7 @@ pub(crate) unsafe fn build_main_controls(hwnd: HWND, hinstance: HINSTANCE) -> Co
     let addr_value = create_label(
         hwnd,
         hinstance,
-        "http://127.0.0.1:8080",
+        &local_proxy_url(),
         44,
         198,
         340,
@@ -756,10 +784,7 @@ pub(crate) unsafe fn build_main_controls(hwnd: HWND, hinstance: HINSTANCE) -> Co
     let addr_info = create_label(
         hwnd,
         hinstance,
-        trs(
-            "IP 127.0.0.1  ·  端口 8080  ·  认证：无\n路径：本机 → ADB / USB → 手机 Every Proxy 8080",
-            "IP 127.0.0.1  ·  Port 8080  ·  Auth: none\nPath: PC → ADB / USB → phone Every Proxy 8080",
-        ),
+        &proxy_addr_info_text(),
         402,
         190,
         348,
@@ -899,10 +924,7 @@ pub(crate) unsafe fn build_main_controls(hwnd: HWND, hinstance: HINSTANCE) -> Co
     let detail = create_label(
         hwnd,
         hinstance,
-        trs(
-            "正在检测 ADB 设备、端口 8080 与 Windows 系统代理…",
-            "Checking ADB device, port 8080 and Windows system proxy…",
-        ),
+        &UiSnapshot::default().detail,
         44,
         416,
         812,
@@ -1051,6 +1073,71 @@ pub(crate) unsafe fn push_panels_to_bottom(parent: HWND) {
     }
 }
 
+/// Re-text the existing main-window controls after a live language switch,
+/// without rebuilding (and thereby destroying) any open child settings page.
+pub(crate) unsafe fn refresh_main_language(rt: &Runtime) {
+    let controls = match rt.controls.lock() {
+        Ok(guard) => *guard,
+        Err(_) => return,
+    };
+    let set = |hwnd: isize, text: &str| {
+        if hwnd != 0 && IsWindow(hwnd as HWND) != 0 {
+            set_text(hwnd, text);
+        }
+    };
+    set(controls.hdr_title, trs("手机桥接转发开关", "Phone Bridge Switch"));
+    set(
+        controls.hdr_sub,
+        trs(
+            "PhoneBridgeSwitch · USB / ADB 一键代理 · 自动检测 · 自动恢复 · 后台托盘运行",
+            "USB / ADB proxy · auto-detect · auto-recover · tray background",
+        ),
+    );
+    set(controls.addr_label, trs("本地 HTTP 代理地址", "Local HTTP proxy address"));
+    set(controls.btn_copy, trs("复制地址", "Copy address"));
+    set(controls.btn_enable, trs("开启代理", "Enable proxy"));
+    set(controls.btn_disable, trs("关闭代理并恢复", "Disable & restore"));
+    set(controls.btn_refresh, trs("重新检测", "Refresh"));
+    set(controls.btn_settings, trs("设置", "Settings"));
+    set(
+        controls.action_hint,
+        trs("关闭窗口后在托盘后台运行", "Close window → runs in tray"),
+    );
+    set(controls.status_title, trs("运行状态", "Status"));
+    set(controls.btn_logs, trs("打开日志", "Open logs"));
+    set(controls.btn_backup, trs("打开备份", "Open backup"));
+    set(controls.btn_update, trs("检查更新", "Check update"));
+    set(controls.log_title, trs("运行日志", "Log"));
+    set(
+        controls.log_hint,
+        trs(
+            "自动写入 logs\\phone-bridge-switch.log",
+            "Auto-written to logs\\phone-bridge-switch.log",
+        ),
+    );
+    set(
+        controls.footer,
+        trs(
+            "提示：关闭窗口将隐藏到托盘并保持代理；退出请右键托盘图标 → “退出并恢复代理”。",
+            "Tip: closing the window hides it to tray and keeps the proxy on. To exit: right-click the tray icon → “Exit and restore proxy”.",
+        ),
+    );
+
+    let main = rt.main_hwnd as HWND;
+    if !main.is_null() && IsWindow(main) != 0 {
+        let title = tr(
+            "手机桥接转发开关 · PhoneBridgeSwitch",
+            "Phone Bridge Switch · PhoneBridgeSwitch",
+        );
+        let title_w = wide(&title);
+        SetWindowTextW(main, title_w.as_ptr());
+        update_tray_tip(main);
+        let hinstance = GetModuleHandleW(std::ptr::null()) as HINSTANCE;
+        update_ui(rt, hinstance);
+        InvalidateRect(main, std::ptr::null(), 0);
+    }
+}
+
 pub(crate) unsafe fn rebuild_main_ui(rt: &Runtime, hinstance: HINSTANCE) {
     let main = rt.main_hwnd as HWND;
     if main.is_null() || IsWindow(main) == 0 {
@@ -1067,6 +1154,7 @@ pub(crate) unsafe fn rebuild_main_ui(rt: &Runtime, hinstance: HINSTANCE) {
     }
     let controls = build_main_controls(main, hinstance);
     layout_main_controls(main, &controls);
+    apply_window_frame_theme(main);
     if let Ok(mut guard) = rt.controls.lock() {
         *guard = controls;
     }

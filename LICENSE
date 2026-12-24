@@ -1,0 +1,394 @@
+PhoneBridgeSwitch Non-Commercial Source-Available License 1.0
+
+Copyright (c) 2026 PhoneBridgeSwitch author (mocssd)
+
+Version: 1.0
+Effective Date: December 24, 2026
+
+This License is a source-available, non-commercial license. It is NOT an open-source license approved by the Open Source Initiative (OSI), and it must not be labeled, described, or construed as MIT, Apache-2.0, GPL, or any other open-source license.
+
+By accessing, downloading, using, copying, modifying, or distributing any part of the Licensed Materials, you agree to be bound by this License. If you do not agree, you must not access, download, use, copy, modify, or distribute the Licensed Materials.
+
+1. DEFINITIONS
+
+1.1 "Copyright Holder" means the PhoneBridgeSwitch author (mocssd), the copyright owner of the Licensed Materials.
+
+1.2 "Licensed Materials" means the source code of PhoneBridgeSwitch and the accompanying files in this repository that are authored by the Copyright Holder (including build scripts, documentation, and project assets), excluding Third-Party Components.
+
+1.3 "Third-Party Components" means third-party software, libraries, binaries, trademarks, and other materials included in or used with this repository or the Program, including adb.exe, AdbWinApi.dll, AdbWinUsbApi.dll, the Rust standard library and Cargo, winapi, winreg, and any other third-party component. Third-Party Components are governed by their own licenses and terms.
+
+1.4 "Program" means the compiled PhoneBridgeSwitch software executable and any associated runtime files distributed by the Copyright Holder.
+
+1.5 "In-App Agreements" means the following documents displayed in the Program, as updated by the Copyright Holder from time to time: the PhoneBridgeSwitch End User License Agreement (EULA), the Disclaimer, the Privacy Policy, and the Third-Party Components & Licenses notice.
+
+1.6 "Modified Version" or "Derivative Work" means any work based on, derived from, or incorporating the Licensed Materials, in source or object code form, including modifications, forks, adaptations, translations (including into other programming languages), ports, and compiled binaries.
+
+1.7 "Commercial Use" has the meaning set out in Section 4.
+
+1.8 "Non-Commercial Purposes" means personal, study and research, teaching, and non-profit organization purposes that are not Commercial Use.
+
+2. LICENSE STATUS; RELATIONSHIP TO THE IN-APP AGREEMENTS
+
+2.1 This License is a source-available, non-commercial license. It is not an OSI-approved open-source license and grants no rights other than those expressly stated in this License.
+
+2.2 This License grants rights only in and to the Licensed Materials. It grants no right in or to Third-Party Components, which remain subject to their own licenses and terms (see Section 8).
+
+2.3 Use of the Program remains subject to the In-App Agreements, including the EULA, the Disclaimer, and the Privacy Policy. This License does not modify, replace, or waive any provision of the In-App Agreements with respect to use of the Program. To the extent of any inconsistency between this License and the In-App Agreements, this License governs with respect to the Licensed Materials.
+
+2.4 All rights not expressly granted by this License are reserved by the Copyright Holder.
+
+3. GRANT OF RIGHTS FOR NON-COMMERCIAL PURPOSES
+
+Subject to your compliance with this License, the Copyright Holder grants you a worldwide, non-exclusive, royalty-free, non-transferable, revocable license to do the following for Non-Commercial Purposes only:
+
+(a) view, download, run, and copy the Licensed Materials;
+
+(b) modify, adapt, merge, fork, and create Derivative Works (secondary development) based on the Licensed Materials;
+
+(c) build, compile, and produce executable binaries from the Licensed Materials and Modified Versions;
+
+(d) distribute the Licensed Materials and Modified Versions (in source or binary form), provided you comply with Section 5; and
+
+(e) submit issues and pull requests to the project repository and cite or reference this project in non-commercial projects.
+
+No other rights are granted, whether by implication, estoppel, exhaustion, or otherwise. In particular, and without limiting Section 4, no right is granted to use the Licensed Materials, the Program, or any Modified Version for Commercial Use.
+
+4. NON-COMMERCIAL RESTRICTION
+
+4.1 Without the prior written authorization of the Copyright Holder, you must not use, or permit any person to use, the Licensed Materials, the Program, or any Modified Version for any Commercial Use.
+
+4.2 "Commercial Use" means any use that directly or indirectly obtains economic benefit or a commercial advantage, or that is carried out for commercial purposes, including without limitation:
+
+(a) selling, reselling, renting, leasing, licensing, or otherwise charging for the Licensed Materials, the Program, or any Modified Version, or charging for copies thereof;
+
+(b) paid distribution, paid downloads, paid memberships, or any other form of charged distribution;
+
+(c) providing paid services or paid technical support based on or using the Licensed Materials, the Program, or any Modified Version;
+
+(d) providing software-as-a-service (SaaS), hosting, cloud services, remote access, or any managed service based on or using the Licensed Materials, the Program, or any Modified Version;
+
+(e) monetizing through advertising, traffic, sponsorship, affiliate links, or any other form of traffic or attention monetization;
+
+(f) bundling, integrating, or incorporating the Licensed Materials, the Program, or any Modified Version into a commercial product, commercial service, or commercial offering;
+
+(g) internal production, operational, or business-process use within an enterprise or other for-profit organization;
+
+(h) using the Licensed Materials, the Program, or any Modified Version to directly or indirectly obtain commercial benefit, commercial advantage, or economic benefit in any other manner, including as a promotional or lead-generation tool for a commercial offering.
+
+4.3 Personal study, non-profit teaching, and non-commercial research do not constitute Commercial Use, provided that such activities do not directly or indirectly obtain economic benefit or a commercial advantage. Non-profit organizations may use the Licensed Materials only for Non-Commercial Purposes.
+
+4.4 If you wish to make any Commercial Use, you must obtain a separate written commercial license from the Copyright Holder in advance. For the avoidance of doubt, no commercial license is granted by this License, and no purchase, download, acceptance, or use of the Licensed Materials or the Program implies any commercial license.
+
+4.5 Commercial licensing inquiries may be submitted to the Copyright Holder through the project repository at https://github.com/mocssd/PhoneBridgeSwitch or another written contact designated by the Copyright Holder. Any commercial authorization must be expressly made in writing by the Copyright Holder; oral statements, implied consent, or silence do not constitute authorization.
+
+5. CONDITIONS FOR MODIFIED VERSIONS AND REDISTRIBUTION
+
+5.1 Any Modified Version, and any distribution of the Licensed Materials or a Modified Version, must satisfy all of the following conditions:
+
+(a) Retention of notices. You must retain the original copyright notice, the full text of this License, the Disclaimer, and the third-party component and license notices (including those in the Program and the repository). If you distribute only a binary, you must include a copy of this License and the third-party component and license notices with the binary distribution.
+
+(b) Attribution and change notice. You must prominently display a notice stating "Modified from PhoneBridgeSwitch" (or the Chinese "基于 PhoneBridgeSwitch 修改"), together with a description of the modifications you made and the date(s) of modification, in a prominent location in the Modified Version's source files, repository, documentation, and/or user interface, as applicable.
+
+(c) No removal or alteration of rights notices. You must not remove, alter, obscure, or circumvent any copyright, license, disclaimer, or other rights notice contained in the Program or the source code.
+
+(d) No impersonation or endorsement. You must not hold yourself out as the original developer, or represent any Modified Version as the official version or an official release of PhoneBridgeSwitch. You must not use the name, icon, logo, or brand of the Copyright Holder or the PhoneBridgeSwitch project to endorse, sponsor, or promote any Modified Version, product, or service. Factual, accurate statements that your Modified Version is based on PhoneBridgeSwitch are permitted solely to satisfy Section 5(b), but must not imply endorsement, sponsorship, partnership, or official status.
+
+(e) Same license. You must distribute the Licensed Materials and any Modified Version under the terms of this License (version 1.0), and you must not relicense them under any looser, broader, or more permissive license, or remove, waive, or weaken the non-commercial restriction or any other condition of this License.
+
+(f) Binary distributions. If you distribute a Modified Version in binary form, you must include the full text of this License and the third-party component and license notices with the distribution, and you must comply with any attribution, disclaimer, notice, and source-offer requirements applicable to Third-Party Components included in the distribution.
+
+(g) Lawful use. You must comply with Section 7.
+
+5.2 Any violation of this Section 5 (including any Commercial Use in breach of Section 4) automatically terminates your rights under this License, without notice. Upon termination, you must immediately stop using the Licensed Materials, the Program, and all Modified Versions, delete all copies in your possession or control (including source code, binaries, and backups), and cease distributing them. Termination does not affect liability accrued before the breach, nor does it affect the independent licenses of Third-Party Components.
+
+6. TERM; LICENSE UPDATES
+
+6.1 This License is effective on the Effective Date and continues until terminated in accordance with its terms.
+
+6.2 The Copyright Holder may publish revised versions of this License from time to time, each with a new version number and effective date. Unless a revised version expressly states otherwise, it applies prospectively to copies of the Licensed Materials first made available after its effective date and does not retroactively alter rights already granted under version 1.0.
+
+7. LAWFUL USE
+
+7.1 The Licensed Materials and the Program are a local network utility intended only to forward an HTTP proxy port between your own Windows PC and an authorized phone over USB/ADB and to assist in switching or restoring the Windows system proxy; they do not provide a VPN service, proxy server, network nodes, subscriptions, or any cross-border network channel. You must comply with all applicable laws, regulations, rules, regulatory requirements, and network operator policies. Without limiting the foregoing, you must not use the Licensed Materials, the Program, or any Modified Version to:
+
+(a) access, scan, interfere with, disrupt, damage, or control any network, system, device, account, or data without authorization;
+
+(b) bypass authentication, billing, auditing, security controls, or access management of any campus, corporate, carrier, or other network;
+
+(c) conduct network attacks, distribute malware, or infringe the privacy, intellectual property, or other rights of others;
+
+(d) if you are located in mainland China, establish, provide, or use any illegal international network channel, or engage in any activity that evades regulatory supervision; or
+
+(e) operate ADB, system proxy, hosts, or other configurations on any computer or phone without the permission of the device owner.
+
+7.2 In managed networks (including workplace, school, or campus networks), you must obtain permission from the network administrator before use.
+
+7.3 You are solely responsible for independently assessing the legality of your use case and for all consequences of your use, modification, or distribution of the Licensed Materials, the Program, or any Modified Version. The Copyright Holder does not encourage, authorize, or participate in any unlawful or infringing use, and no person or organization may make commitments or promotions in the name of the Copyright Holder.
+
+7.4 Nothing in this License authorizes any unlawful use. The restrictions in this Section 7 are in addition to, and not in limitation of, the restrictions in the EULA and the Disclaimer.
+
+8. THIRD-PARTY COMPONENTS, ASSETS, AND TRADEMARKS
+
+8.1 This License grants no rights in or to Third-Party Components and does not alter, limit, or replace their original licenses or terms. Third-Party Components included with the repository or the Program include:
+
+(a) Android SDK Platform-Tools: adb.exe, AdbWinApi.dll, and AdbWinUsbApi.dll, sourced from Google LLC / Android Open Source Project. The adb source code is primarily licensed under the Apache License 2.0, and the prebuilt Android SDK Platform-Tools binaries are subject to the Android SDK Terms of Service (https://developer.android.com/studio/terms). The binaries are included unmodified as a local USB debugging and port-forwarding helper.
+
+(b) Rust Standard Library and Cargo: licensed under the MIT License or the Apache License 2.0 (dual-licensed).
+
+(c) winapi (0.3.9): licensed under the MIT License or the Apache License 2.0.
+
+(d) winreg (0.52): licensed under the MIT License or the Apache License 2.0.
+
+8.2 If you redistribute the Licensed Materials, the Program, or any Modified Version, you must retain the copyright and license notices of the relevant Third-Party Components and comply with their attribution, disclaimer, notice, and source-offer requirements, as described in the Third-Party Components & Licenses notice.
+
+8.3 The application icon and user interface assets of PhoneBridgeSwitch are original to this project or lawfully licensed to it. They may not be extracted, reused, or redistributed separately to impersonate an official version of PhoneBridgeSwitch or for misleading promotion. This Section 8.3 does not limit any rights you may have under the original licenses of Third-Party Components.
+
+8.4 Every Proxy, Android, Google, X, Windows, and other names, icons, and trademarks are the property of their respective owners. PhoneBridgeSwitch and the Copyright Holder are not affiliated with, sponsored by, endorsed by, or in partnership with any of them. Any reference to them is solely for compatibility or functional description and does not imply any official approval.
+
+9. ASSUMPTION OF RISK; DISCLAIMER OF WARRANTY
+
+9.1 Assumption of Risk. The Licensed Materials and the Program modify Windows system proxy settings and may establish ADB port forwards, read network configuration, and back up the hosts file. Although automatic backups, verification, and emergency restore scripts may be provided, full recovery is not guaranteed under every operating system configuration, permission state, security software, or third-party conflict. You must back up important data and network configurations and verify recovery methods before use. You are solely responsible for evaluating your environment and risks and for all operations performed on your devices, including proxy, ADB, system proxy, and hosts operations. You bear all risk for network interruption, configuration anomalies, data loss, device failure, account restrictions, third-party claims, or other losses resulting from use of the Licensed Materials, the Program, or any Modified Version.
+
+9.2 Disclaimer of Warranty. THE LICENSED MATERIALS, THE PROGRAM, AND ANY MODIFIED VERSION ARE PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT ANY WARRANTY OF ANY KIND, WHETHER EXPRESS, IMPLIED, STATUTORY, OR OTHERWISE, INCLUDING WITHOUT LIMITATION ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT, TITLE, ACCURACY, ERROR-FREE OR UNINTERRUPTED OPERATION, SECURITY, OR COMPATIBILITY WITH ANY THIRD-PARTY HARDWARE, SOFTWARE, NETWORK, OR SERVICE. THE COPYRIGHT HOLDER DOES NOT WARRANT THAT THE LICENSED MATERIALS OR ANY MODIFIED VERSION WILL MEET YOUR REQUIREMENTS, OPERATE WITHOUT ERROR OR INTERRUPTION, OR BE FREE OF HARMFUL COMPONENTS. NO ADVICE OR INFORMATION, WHETHER ORAL OR WRITTEN, OBTAINED FROM THE COPYRIGHT HOLDER CREATES ANY WARRANTY NOT EXPRESSLY STATED IN THIS LICENSE. TO THE EXTENT THAT APPLICABLE LAW DOES NOT PERMIT THE EXCLUSION OF IMPLIED WARRANTIES, THE ABOVE EXCLUSION APPLIES TO THE MAXIMUM EXTENT PERMITTED BY LAW.
+
+10. LIMITATION OF LIABILITY
+
+10.1 TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE COPYRIGHT HOLDER AND ANY CONTRIBUTORS SHALL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, PUNITIVE, OR CONSEQUENTIAL DAMAGES, OR FOR ANY LOSS OF PROFITS, REVENUE, DATA, GOODWILL, OR BUSINESS OPPORTUNITY, ARISING OUT OF OR IN CONNECTION WITH THIS LICENSE, THE LICENSED MATERIALS, THE PROGRAM, OR ANY MODIFIED VERSION, WHETHER BASED ON CONTRACT, TORT (INCLUDING NEGLIGENCE), STRICT LIABILITY, STATUTE, OR OTHERWISE, AND WHETHER OR NOT SUCH PERSONS WERE ADVISED OF THE POSSIBILITY OF SUCH DAMAGES. THIS INCLUDES WITHOUT LIMITATION DAMAGES FOR DATA LOSS, CORRUPTED CONFIGURATION, CORRUPTED HOSTS OR SYSTEM PROXY SETTINGS, NETWORK OUTAGES, DEVICE FAILURE, ACCOUNT RESTRICTIONS, LOST PROFITS, AND THIRD-PARTY CLAIMS.
+
+10.2 TO THE EXTENT NOT PROHIBITED BY APPLICABLE LAW, THE TOTAL AGGREGATE LIABILITY OF THE COPYRIGHT HOLDER AND CONTRIBUTORS UNDER OR IN CONNECTION WITH THIS LICENSE SHALL NOT EXCEED THE AMOUNT ACTUALLY PAID BY YOU TO OBTAIN THE LICENSED MATERIALS OR THE PROGRAM (WHICH IS RMB 0 IF PROVIDED FREE OF CHARGE).
+
+10.3 Nothing in this License excludes or limits any liability that cannot be excluded or limited under applicable law, including without limitation liability for personal injury or for property loss caused by intentional misconduct or gross negligence where such exclusion or limitation is prohibited by law; mandatory provisions of applicable law (including mandatory consumer protection provisions) prevail to the extent they apply.
+
+10.4 The limitations in this Section 10 apply to the maximum extent permitted by law and survive termination or expiration of this License.
+
+11. RESPONSIBILITY FOR MODIFIED VERSIONS; INDEMNITY
+
+11.1 Every author, modifier, distributor, or operator of a Modified Version is solely and independently responsible for that Modified Version, including its modifications, distribution, operation, security, legality, and data practices. The Copyright Holder provides no support, maintenance, update, warranty, endorsement, approval, or technical assistance for any Modified Version, does not participate in its development or distribution, and is not liable for any claim, dispute, loss, or damage arising from or relating to any Modified Version.
+
+11.2 To the extent permitted by applicable law, you shall indemnify, defend, and hold harmless the Copyright Holder and contributors from and against any and all claims, demands, proceedings, damages, losses, liabilities, penalties, costs, and expenses (including reasonable attorneys' fees) arising out of or relating to: (a) your Modified Version, or your modification, distribution, or use of the Licensed Materials, the Program, or any Modified Version; (b) your breach of this License; or (c) your violation of any applicable law or third-party right. This obligation does not apply to the extent a claim is caused by the intentional misconduct or gross negligence of the Copyright Holder.
+
+11.3 The Copyright Holder is not responsible for third-party services or content, including Every Proxy, VPN services, carrier networks, websites, or services accessed through or in connection with the Program or any Modified Version. Any third-party claim arising from a Modified Version shall be borne by the author or distributor of that Modified Version, who shall hold the Copyright Holder harmless to the extent permitted by applicable law.
+
+12. GOVERNING LAW AND DISPUTE RESOLUTION
+
+12.1 This License is governed by the laws of the mainland region of the People's Republic of China (for the purposes of this License, excluding the laws of Hong Kong SAR, Macao SAR, and Taiwan, and excluding conflict-of-law rules), except that mandatory provisions of applicable law that cannot be excluded or limited by contract, including mandatory consumer protection provisions, prevail to the extent they apply.
+
+12.2 Any dispute arising out of or in connection with this License shall first be submitted to friendly negotiation. If the dispute cannot be resolved through negotiation, either party may bring an action before a court of competent jurisdiction.
+
+12.3 Nothing in this Section excludes or limits any right you may have under mandatory law to seek relief from a court of competent jurisdiction.
+
+13. MISCELLANEOUS
+
+13.1 Severability. If any provision of this License is held invalid, illegal, or unenforceable, that provision shall be enforced to the maximum extent permissible, and the remaining provisions shall remain in full force and effect.
+
+13.2 No Waiver. A failure or delay by the Copyright Holder in exercising any right or remedy under this License does not constitute a waiver of that right or remedy.
+
+13.3 No Legal Advice. This License is not legal advice, and nothing in it creates an attorney-client relationship. If you intend to use, modify, or distribute the Licensed Materials for commercial purposes, public distribution, or cross-border services, you should consult a qualified lawyer.
+
+13.4 Entire Agreement; Conflict. This License, together with the In-App Agreements and the third-party licenses referenced herein, constitutes the entire agreement regarding the Licensed Materials and supersedes any prior or contemporaneous statements regarding the Licensed Materials. In the event of a conflict between this License and the In-App Agreements, this License governs with respect to the Licensed Materials; in the event of a conflict between this License and any third-party license, the third-party license governs with respect to that Third-Party Component. In the event of a conflict between the English and Chinese texts of this License, the English text prevails.
+
+13.5 Survival. Sections 2.4, 5.2, 6.1, 8, 9, 10, 11, 12, and 13 survive any termination or expiration of this License.
+
+13.6 Contact. Questions about this License may be submitted through the project repository at https://github.com/mocssd/PhoneBridgeSwitch or another written contact designated by the Copyright Holder.
+
+(End of English text)
+
+
+======================================================================
+中文对照（仅供参考；如中英文文本不一致，以英文文本为准）
+======================================================================
+
+PhoneBridgeSwitch 非商业源码可用许可 1.0
+
+版权所有 (c) 2026 PhoneBridgeSwitch 作者 (mocssd)
+
+版本：1.0
+生效日期：2026年12月24日
+
+本许可为源码可用（source-available）的非商业许可。本许可不是开放源代码促进会（OSI）认可的开源许可证，不得被标注、描述或解释为 MIT、Apache-2.0、GPL 或任何其他开源许可证。
+
+一旦访问、下载、使用、复制、修改或分发本许可材料的任何部分，即表示您同意受本许可约束。如您不同意，请勿访问、下载、使用、复制、修改或分发本许可材料。
+
+1. 定义
+
+1.1 “著作权人”指 PhoneBridgeSwitch 作者（mocssd），即本许可材料的著作权人。
+
+1.2 “本许可材料”指 PhoneBridgeSwitch 的仓库源码及本仓库中由著作权人创作的随附文件（包括构建脚本、文档及项目素材），但不包括第三方组件。
+
+1.3 “第三方组件”指包含在本仓库或程序中或与本仓库或程序一并使用的第三方软件、库、二进制文件、商标及其他材料，包括 adb.exe、AdbWinApi.dll、AdbWinUsbApi.dll、Rust 标准库与 Cargo、winapi、winreg 及任何其他第三方组件。第三方组件受其各自许可和条款约束。
+
+1.4 “程序”指著作权人分发的 PhoneBridgeSwitch 编译后可执行软件及相关运行时文件。
+
+1.5 “程序内协议”指程序内展示的下列文件（以著作权人不时更新的版本为准）：《用户许可协议（EULA）》《免责声明》《用户隐私协议》《第三方组件与开源许可说明》。
+
+1.6 “修改版”或“衍生作品”指全部或部分基于本许可材料、由本许可材料衍生或包含本许可材料的任何作品（无论源代码或目标代码形式），包括修改、分支（fork）、改编、翻译（包括转换为其他编程语言）、移植及编译后的二进制文件。
+
+1.7 “商业使用”的含义见第4条。
+
+1.8 “非商业目的”指非商业性的个人、学习研究、教学及非营利组织目的。
+
+2. 许可性质及与程序内协议的关系
+
+2.1 本许可是源码可用的非商业许可，不是 OSI 认可的开源许可证，除本许可明确授予的权利外不授予任何其他权利。
+
+2.2 本许可仅就本许可材料授予权利，不就任何第三方组件授予权利；第三方组件仍受其各自许可和条款约束（见第8条）。
+
+2.3 程序的使用仍受程序内协议（包括《用户许可协议（EULA）》《免责声明》及《用户隐私协议》）约束。本许可不修改、替代或放弃程序内协议中关于程序使用的任何条款。本许可与程序内协议不一致时，就本许可材料而言以本许可为准。
+
+2.4 本许可未明确授予的一切权利均由著作权人保留。
+
+3. 非商业目的授权
+
+在您遵守本许可的前提下，著作权人授予您一项全球范围、非独占、免费、不可转让且可撤销的许可，允许您仅为非商业目的实施下列行为：
+
+(a) 查看、下载、运行及复制本许可材料；
+
+(b) 修改、改编、合并、分支（fork）、二次开发及基于本许可材料创作衍生作品；
+
+(c) 构建、编译本许可材料及修改版并生成可执行二进制文件；
+
+(d) 分发本许可材料及修改版（源代码或二进制形式），但须遵守第5条；以及
+
+(e) 向项目仓库提交 Issue 和 Pull Request，以及在非商业项目中引用或提及本项目。
+
+本许可未授予任何其他权利（无论是通过默示、禁止反言、权利用尽或其他方式）。特别是，在不限制第4条的前提下，本许可不授予将本许可材料、程序或任何修改版用于商业使用的任何权利。
+
+4. 禁止商业使用
+
+4.1 未经著作权人事先书面授权，您不得将本许可材料、程序或任何修改版用于任何商业使用，亦不得允许他人如此使用。
+
+4.2 “商业使用”指直接或间接获得经济收益或商业优势的任何使用，或为商业目的进行的任何使用，包括但不限于：
+
+(a) 出售、转售、出租、出借、许可或以其他方式对本许可材料、程序或任何修改版收费，或对其副本收费；
+
+(b) 收费分发、付费下载、付费会员或任何其他形式的收费分发；
+
+(c) 基于或使用本许可材料、程序或任何修改版提供收费服务或收费技术支持；
+
+(d) 基于或使用本许可材料、程序或任何修改版提供软件即服务（SaaS）、托管、云服务、远程访问或任何托管服务；
+
+(e) 通过广告、流量、赞助、推广链接或任何其他形式的流量或注意力变现获取收益；
+
+(f) 将本许可材料、程序或任何修改版捆绑、集成或并入商业产品、商业服务或商业供应中；
+
+(g) 企业内部生产经营使用；或
+
+(h) 以任何其他方式使用本许可材料、程序或任何修改版直接或间接获取商业利益、商业优势或经济收益，包括作为商业供应的宣传或引流工具。
+
+4.3 个人学习、非营利教学和非商业研究不属于商业使用，但以该等活动不直接或间接获得经济收益或商业优势为前提。非营利组织仅可为非商业目的使用本许可材料。
+
+4.4 如您希望进行任何商业使用，必须事先另行取得著作权人的书面商业授权。为避免疑义，本许可不授予任何商业许可；购买、下载、接受或使用本许可材料或程序，均不意味着获得任何商业许可。
+
+4.5 商业授权咨询可通过项目仓库 https://github.com/mocssd/PhoneBridgeSwitch 或著作权人另行指定的书面联系方式向著作权人提出。任何商业授权均须以书面形式由著作权人明确作出；口头陈述、默示同意或沉默均不构成授权。
+
+5. 修改版与再分发条件
+
+5.1 任何修改版，以及对本许可材料或修改版的任何分发，均须满足以下全部条件：
+
+(a) 保留声明。您必须保留原始版权声明、本许可全文、《免责声明》及第三方组件与许可说明（包括程序和仓库中的相关声明）。如您仅分发二进制文件，必须随二进制分发一并附上本许可及第三方组件与许可说明的副本。
+
+(b) 署名与修改说明。您必须在修改版的源代码文件、仓库、文档和/或用户界面的显著位置，以显著方式注明“基于 PhoneBridgeSwitch 修改”（或英文 “Modified from PhoneBridgeSwitch”），并说明您的修改内容及修改日期。
+
+(c) 不得删除或篡改权利标识。您不得删除、篡改、遮蔽或规避程序或源代码中包含的任何版权、许可、免责声明或其他权利标识。
+
+(d) 不得冒充或背书。您不得冒充原开发者，不得将任何修改版表示或声称为 PhoneBridgeSwitch 的官方版本或官方发布。您不得使用著作权人或 PhoneBridgeSwitch 项目的名称、图标、标识或品牌，为任何修改版、产品或服务进行背书、赞助或宣传。仅为满足第5(b)条而如实、准确地说明“修改版基于 PhoneBridgeSwitch”是允许的，但不得暗示获得认可、赞助、合作或官方地位。
+
+(e) 相同许可。您必须以本许可（1.0 版）的条款分发本许可材料及任何修改版，不得将其改为任何更宽松、更宽泛或更容忍的许可，亦不得移除、放弃或削弱本许可的禁止商业使用限制或任何其他条件。
+
+(f) 二进制分发。如您以二进制形式分发修改版，必须随分发附上本许可全文及第三方组件与许可说明，并遵守随附第三方组件所适用的署名、免责声明、声明保留及源码提供要求。
+
+(g) 合法使用。您必须遵守第7条。
+
+5.2 违反本第5条任何条件（包括违反第4条的任何商业使用）的，您在本许可项下的权利自动终止，无需另行通知。终止后，您必须立即停止使用本许可材料、程序及所有修改版，删除您持有或控制的所有副本（包括源代码、二进制文件及备份），并停止分发。终止不影响违约前已产生的责任，也不影响第三方组件独立许可的效力。
+
+6. 期限与许可更新
+
+6.1 本许可自生效日起生效，直至依其条款终止。
+
+6.2 著作权人可不定期发布本许可的修订版本，每个修订版本均标明新的版本号和生效日期。除修订版本另有明确说明外，修订版本仅适用于其生效日后首次提供的本许可材料副本，不溯及既往地改变依据 1.0 版已授予的权利。
+
+7. 合法使用
+
+7.1 本许可材料和程序属于本地网络辅助工具，仅用于在您拥有或已获授权的设备上通过 USB/ADB 在本机与手机之间转发 HTTP 代理端口并辅助切换/恢复 Windows 系统代理；本许可材料、程序及任何修改版不提供 VPN 服务、代理服务器、网络节点、订阅或任何跨境联网通道。您必须遵守所有适用的法律、法规、规章、监管要求及网络运营者规则。在不限制前述规定的前提下，您不得利用本许可材料、程序或任何修改版从事下列行为：
+
+(a) 未经授权访问、扫描、干扰、破坏、控制他人网络、系统、设备、账号或数据；
+
+(b) 绕过任何校园网、单位网络、运营商或其他网络的身份认证、计费、审计、安全控制或访问管理；
+
+(c) 从事网络攻击、传播恶意程序，或侵犯他人隐私、知识产权或其他合法权益；
+
+(d) 如您位于中国大陆境内，建立、提供或使用任何非法国际联网信道，或从事任何规避监管的活动；或
+
+(e) 未经设备所有人许可，在他人电脑或手机上操作 ADB、系统代理、hosts 或其他配置。
+
+7.2 在单位、学校、校园网或其他受管网络中，您应在使用前取得网络管理方许可。
+
+7.3 您应独立判断您的使用场景的合法性，并对使用、修改或分发本许可材料、程序或任何修改版造成的一切后果独立承担全部责任。著作权人不鼓励、不授权也不参与任何违法或侵权用途；任何个人或组织不得以著作权人名义作出承诺或宣传。
+
+7.4 本许可不授权任何违法行为；本第7条的限制是对《用户许可协议（EULA）》和《免责声明》中限制的补充，而非限缩。
+
+8. 第三方组件、素材与商标
+
+8.1 本许可不授予任何第三方组件的权利，也不改变、限制或替代其原始许可或条款。本仓库或程序中包含的第三方组件包括：
+
+(a) Android SDK Platform-Tools：adb.exe、AdbWinApi.dll、AdbWinUsbApi.dll，来源于 Google LLC / Android Open Source Project。adb 源代码主要采用 Apache License 2.0；Android SDK Platform-Tools 预编译包受 Android SDK Terms of Service（https://developer.android.com/studio/terms）约束。上述二进制文件未经修改，仅作为本地 USB 调试与端口转发辅助工具随附。
+
+(b) Rust 标准库与 Cargo：MIT License 或 Apache License 2.0（双许可）。
+
+(c) winapi（0.3.9）：MIT License 或 Apache License 2.0。
+
+(d) winreg（0.52）：MIT License 或 Apache License 2.0。
+
+8.2 如您再分发本许可材料、程序或任何修改版，必须保留相关第三方组件的版权与许可声明，并遵守《第三方组件与开源许可说明》所述的署名、免责声明、声明保留及源码提供要求。
+
+8.3 PhoneBridgeSwitch 的应用图标与界面素材为本项目原创或已获合法授权。不得将其单独提取、复用或再分发，用于冒充 PhoneBridgeSwitch 官方版本或进行误导性宣传。本第8.3条不限制您依据第三方组件原始许可享有的任何权利。
+
+8.4 Every Proxy、Android、Google、X、Windows 等名称、图标和商标归其各自权利人所有。PhoneBridgeSwitch 及著作权人与上述任何权利人不存在隶属、合作、赞助或背书关系；提及仅用于说明兼容性或功能用途，不表示任何官方认可。
+
+9. 风险自担与无担保
+
+9.1 风险自担。本许可材料和程序会修改 Windows 系统代理设置，并可能通过 ADB 建立端口转发、读取网络配置、备份 hosts 文件。尽管可能提供自动备份、校验与应急恢复脚本，但不保证在所有操作系统配置、权限状态、安全软件或第三方软件冲突下都能完整恢复。您应在使用前自行备份重要数据与网络配置，并确认恢复方法。您应自行评估使用环境与风险，并对在您的设备上运行本许可材料、程序或任何修改版以及进行代理、ADB、系统代理、hosts 等操作承担全部责任。因使用本许可材料、程序或任何修改版导致的网络中断、配置异常、数据丢失、设备故障、账号受限、第三方索赔或其他损失，由您自行承担。
+
+9.2 无担保。本许可材料、程序及任何修改版按“现状”和“可用”基础提供，不附带任何明示、默示、法定或其他形式的担保，包括但不限于适销性、特定用途适用性、不侵权、权属、准确性、无错误或无中断运行、安全性，或与任何第三方硬件、软件、网络或服务相兼容的担保。著作权人不保证本许可材料或任何修改版能满足您的要求、无错误或无中断运行，或不含有害组件。著作权人作出的任何口头或书面建议或信息，均不构成本许可未明确载明的担保。如适用法律不允许排除默示担保，则上述排除在法律允许的最大范围内适用。
+
+10. 责任限制
+
+10.1 在适用法律允许的最大范围内，著作权人及任何贡献者不对因本许可、本许可材料、程序或任何修改版引起或与之相关的任何直接、间接、附带、特殊、示范性、惩罚性或后果性损害承担责任，也不对利润、收入、数据、商誉或商业机会的损失承担责任，无论该等责任基于合同、侵权（包括过失）、严格责任、法律规定或其他依据，也无论相关人士是否已被告知发生该等损害的可能性。前述损害包括但不限于数据丢失、配置损坏、hosts 或系统代理设置损坏、网络中断、设备故障、账号受限、利润损失及第三方索赔。
+
+10.2 在法律未禁止的范围内，著作权人及贡献者在本许可项下或与之相关的累计责任总额，不超过您为获得本许可材料或程序而实际支付的金额（如系免费提供，则为人民币 0 元）。
+
+10.3 本许可不排除或限制任何依据适用法律不得排除或限制的责任，包括但不限于依法不得排除或限制的因人身损害产生的责任，或因故意或重大过失造成财产损失产生的责任；适用法律的强制性规定（包括强制性消费者保护规定）在其适用范围内优先适用。
+
+10.4 本条的限制在法律允许的最大范围内适用，并在本许可终止或期满后继续有效。
+
+11. 修改版责任与赔偿
+
+11.1 修改版的每一位作者、修改者、分发者或运营者，均对该修改版独立承担全部责任，包括其修改、分发、运行、安全、合法性及数据处理行为。著作权人不对任何修改版提供支持、维护、更新、担保、认可、批准或技术协助，不参与其开发或分发，也不对因任何修改版引起或与之相关的任何索赔、争议、损失或损害承担责任。
+
+11.2 在适用法律允许的范围内，如因下列事项引起或与之相关的任何索赔、要求、诉讼、损害、损失、责任、罚款、费用和开支（包括合理的律师费），您应赔偿并使著作权人及贡献者免受损害：(a) 您的修改版，或您对本许可材料、程序或任何修改版的修改、分发或使用；(b) 您违反本许可；或 (c) 您违反任何适用法律或第三方权利。如相关索赔系由著作权人的故意不当行为或重大过失造成，则前述赔偿义务不适用于该部分。
+
+11.3 著作权人不对第三方服务或内容负责，包括 Every Proxy、VPN 服务、运营商网络、网站，以及通过程序或任何修改版访问或与之相关的服务。因修改版产生的第三方索赔由该修改版的作者或分发者承担，并应在适用法律允许的范围内使著作权人免受追偿。
+
+12. 适用法律与争议解决
+
+12.1 本许可适用中华人民共和国大陆地区法律（为本许可之目的，不包括香港特别行政区、澳门特别行政区及台湾地区法律，并排除冲突规范），但适用法律中不得通过合同排除或限制的强制性规定（包括强制性消费者保护规定）在其适用范围内优先适用。
+
+12.2 因本许可引起或与之相关的任何争议，双方应首先友好协商解决；协商不成的，任何一方均可向依法有管辖权的法院提起诉讼。
+
+12.3 本条不排除或限制您依据强制性法律规定向有管辖权的法院寻求救济的任何权利。
+
+13. 其他
+
+13.1 可分割性。本许可任何条款被认定无效、违法或不可执行的，该条款应在法律允许的最大范围内予以执行，其余条款仍完全有效。
+
+13.2 不放弃。著作权人未行使或迟延行使本许可项下的任何权利或救济，不构成对该权利或救济的放弃。
+
+13.3 不构成法律意见。本许可不构成法律意见，亦不在双方之间建立律师与委托人的关系。如您拟将本许可材料用于商业目的、公开分发或跨境服务，应事先咨询专业律师。
+
+13.4 完整协议与冲突。本许可连同程序内协议及本许可提及的第三方许可，构成就本许可材料达成的完整协议，并取代此前或同期就本许可材料作出的任何陈述。本许可与程序内协议不一致时，就本许可材料而言以本许可为准；本许可与任何第三方许可不一致时，就该第三方组件而言以该第三方许可为准。本许可中英文文本不一致时，以英文文本为准。
+
+13.5 条款存续。第 2.4、5.2、6.1、8、9、10、11、12 及 13 条在本许可终止或期满后继续有效。
+
+13.6 联系方式。有关本许可的问题，可通过项目仓库 https://github.com/mocssd/PhoneBridgeSwitch 或著作权人另行指定的书面联系方式提出。
+
+（英文文本为正式文本；中文文本仅供参考，如有不一致以英文文本为准。）
